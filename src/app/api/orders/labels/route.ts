@@ -1,4 +1,4 @@
-import { handle, HttpError } from '@/lib/api';
+import { handle, HttpError, readJson } from '@/lib/api';
 import { db, must } from '@/lib/supabase/server';
 import { extractLabel, type LabelInfo } from '@/lib/shipping/label';
 import { isDemoStore } from '@/lib/demo';
@@ -39,4 +39,15 @@ export const GET = handle(async (req: Request) => {
   });
   await audit('Kargo etiketi yazdırıldı', `${labels.length} sipariş`);
   return { labels, demo };
+});
+
+/** "Yazdır"a basılınca: siparişleri "etiketi yazdırıldı" olarak işaretler (ilk yazdırma zamanı korunur) */
+export const POST = handle(async (req: Request) => {
+  const b = await readJson<{ ids?: string[] }>(req);
+  const ids = (b.ids ?? []).filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 100);
+  if (!ids.length) throw new HttpError(400, 'Sipariş seçilmedi.');
+  const { error } = await db().from('orders').update({ label_printed_at: new Date().toISOString() }).in('id', ids).is('label_printed_at', null);
+  // Sütun henüz yoksa (schema.sql 9j çalıştırılmadı) yazdırma yine de çalışır; yalnızca işaretlenmez
+  if (error) return { ok: false, message: /label_printed_at/.test(error.message) ? 'Etiket takibi için veritabanı güncellemesi (9j) gerekli.' : error.message };
+  return { ok: true };
 });

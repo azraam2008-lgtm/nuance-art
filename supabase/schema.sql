@@ -665,6 +665,12 @@ select id, store_id, coalesce(role, 'owner') from app_users where store_id is no
 on conflict (user_id, store_id) do nothing;
 
 -- =====================================================================
+-- 9j) KARGO ETİKETİ YAZDIRMA TAKİBİ
+--  Panelden etiketi yazdırılan siparişler işaretlenir ("etiketi yazdırılmayanlar" filtresi).
+-- =====================================================================
+alter table orders add column if not exists label_printed_at timestamptz;
+
+-- =====================================================================
 -- FONKSİYONLAR
 -- =====================================================================
 

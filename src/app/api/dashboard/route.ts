@@ -45,8 +45,19 @@ export const GET = handle(async () => {
     return topIds.map((id) => { const p = rows.find((x) => x.id === id); return p ? { ...p, ...agg.get(id)! } : null; }).filter(Boolean);
   })();
 
+  // Satış performansı: bugün / 7 gün / 30 gün ve önceki döneme göre değişim (iptal ve iadeler hariç)
+  const salesP = (async () => {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(now);
+    const day = (n: number) => new Date(new Date(`${today}T00:00:00Z`).getTime() - n * 86_400_000).toISOString().slice(0, 10);
+    const rows = must(await db().from('v_daily_revenue').select('day, revenue, order_count').gte('day', day(59))) as Array<{ day: string; revenue: number; order_count: number }>;
+    const sum = (from: number, to: number) => rows.filter((r) => r.day >= day(from) && r.day <= day(to)).reduce((a, r) => ({ revenue: a.revenue + Number(r.revenue), orders: a.orders + r.order_count }), { revenue: 0, orders: 0 });
+    const block = (len: number) => { const cur = sum(len - 1, 0); const prev = sum(2 * len - 1, len); return { ...cur, revenue: Math.round(cur.revenue * 100) / 100, change: prev.revenue > 0 ? (cur.revenue - prev.revenue) / prev.revenue : null }; };
+    return { today: block(1), week: block(7), month: block(30) };
+  })().catch(() => null);
+
   // Hepsi aynı anda çalışır: sayfa en yavaş sorgu kadar bekler, toplamı kadar değil
-  const [statusPairs, late, dueToday, returns30, invoiceMissing, criticalRes, recentRes, top, ls, products, outOfStock, jobsFailed] = await Promise.all([
+  const [sales, statusPairs, late, dueToday, returns30, invoiceMissing, criticalRes, recentRes, top, ls, products, outOfStock, jobsFailed] = await Promise.all([
+    salesP,
     Promise.all(ORDER_STATUSES.map(async (st) => [st, await count(head().eq('status', st))] as const)),
     count(withCost().lt('order_costs.deadline', nowIso)),
     count(withCost().gte('order_costs.deadline', nowIso).lte('order_costs.deadline', endOfToday)),
@@ -78,6 +89,7 @@ export const GET = handle(async () => {
   };
 
   return {
+    sales,
     actions: { statusCounts, late, dueToday, returns30, invoiceMissing, criticalCount },
     health,
     critical,

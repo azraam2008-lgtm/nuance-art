@@ -1,13 +1,15 @@
 'use client';
 import Link from 'next/link';
-import type { ReactNode } from 'react';
-import { AlarmClock, AlertTriangle, ArrowRight, Boxes, ClipboardList, FileText, Inbox, PackagePlus, RotateCcw, Timer, Truck } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { AlarmClock, AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, Eye, EyeOff, MessageCircleQuestion, Boxes, ClipboardList, FileText, Inbox, PackagePlus, RotateCcw, Timer, Truck } from 'lucide-react';
 import { MARKETPLACE_META, type OrderStatus } from '@/lib/marketplaces/meta';
 import { useUnnamedTwins } from '@/components/useMarketplaces';
 import { useLiveData } from '@/components/live';
-import { Card, ErrorBox, MarketplaceBadge, PageLoader, ProductImage, StatusBadge, cx, fmtDate, tl2 } from '@/components/ui';
+import { Card, ErrorBox, MarketplaceBadge, PageLoader, ProductImage, StatusBadge, cx, fmtDate, tl, tl2 } from '@/components/ui';
 
+type Period = { revenue: number; orders: number; change: number | null };
 interface Dashboard {
+  sales?: { today: Period; week: Period; month: Period } | null;
   actions: { statusCounts: Record<string, number>; late: number; dueToday: number; returns30: number; invoiceMissing: number | null; criticalCount: number };
   health: { products: number; outOfStock: number; pending: number; errors: number; unsynced: number; jobsFailed?: number };
   critical: Array<{ id: string; sku: string; title: string; image_url: string | null; total_stock: number; low_stock_threshold: number }>;
@@ -25,6 +27,7 @@ const OPEN = ['new', 'approved', 'preparing', 'invoiced'];
 export default function DashboardPage() {
   const { data, error, loading, reload } = useLiveData<Dashboard>('/api/dashboard');
   const unnamed = useUnnamedTwins();
+  const qs = useLiveData<{ waiting: number; errors: number }>('/api/questions?count=1');
   if (loading) return <PageLoader />;
   if (error || !data) return <ErrorBox error={error ?? 'Bilinmeyen hata'} onRetry={reload} />;
   const a = data.actions;
@@ -50,10 +53,12 @@ export default function DashboardPage() {
         </Card>
       )}
 
+      {data.sales && <SalesPerformance s={data.sales} />}
+
       {/* Aksiyonlar */}
       <section>
         <SectionTitle title="Aksiyonlar" hint="Bugün ilgilenmeniz gerekenler" />
-        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3">
           <Action href="/orders?tab=new" icon={<Inbox className="w-5 h-5" />} label="Yeni Siparişler" value={c.new ?? 0} tone="indigo" />
           <Action href="/orders?tab=processing" icon={<ClipboardList className="w-5 h-5" />} label="İşleme Alınanlar" value={processing} tone="sky" />
           <Action href="/orders?deadline=today" icon={<Timer className="w-5 h-5" />} label="Bugün Kargolanmalı" value={a.dueToday} tone="amber" />
@@ -62,6 +67,7 @@ export default function DashboardPage() {
             ? <Action href="/orders?invoice=missing" icon={<FileText className="w-5 h-5" />} label="Kesilmesi Gereken Fatura" value={a.invoiceMissing} tone="violet" />
             : <Action href="/orders?tab=shipped" icon={<Truck className="w-5 h-5" />} label="Kargodaki Siparişler" value={c.shipped ?? 0} tone="violet" />}
           <Action href="/orders?tab=closed" icon={<RotateCcw className="w-5 h-5" />} label="İadeler (30 gün)" value={a.returns30} tone="fuchsia" />
+          <Action href="/questions" icon={<MessageCircleQuestion className="w-5 h-5" />} label="Ürün Soruları" value={qs.data?.waiting ?? 0} tone="sky" />
         </div>
       </section>
 
@@ -213,5 +219,42 @@ function Thumb({ src, more = 0, small }: { src?: string | null; more?: number; s
       <ProductImage src={src} px={small ? 160 : 240} className={cx('rounded-lg border border-slate-200', small ? 'w-14 h-[72px]' : 'w-14 h-[72px] sm:w-[72px] sm:h-24')} />
       {more > 0 && <span className="absolute bottom-0 right-0 bg-slate-900/70 text-white text-[10px] font-semibold px-1 rounded-tl rounded-br-lg">+{more}</span>}
     </span>
+  );
+}
+
+/** Satış Performansım: bugün / 7 gün / 30 gün satış tutarı (iptal-iade hariç) ve önceki döneme göre değişim. Göz düğmesiyle gizlenebilir. */
+function SalesPerformance({ s }: { s: { today: Period; week: Period; month: Period } }) {
+  const [hidden, setHidden] = useState(false);
+  useEffect(() => { try { setHidden(localStorage.getItem('kervan.hideSales') === '1'); } catch { /* yok */ } }, []);
+  const toggle = () => { const n = !hidden; setHidden(n); try { localStorage.setItem('kervan.hideSales', n ? '1' : '0'); } catch { /* yok */ } };
+  const items: Array<[string, string, Period]> = [['Bugünkü Satış', 'düne göre', s.today], ['Son 7 Gün', 'önceki 7 güne göre', s.week], ['Son 30 Gün', 'önceki 30 güne göre', s.month]];
+  return (
+    <Card className="p-4 sm:p-5">
+      <div className="flex items-center gap-2 mb-3">
+        <h2 className="font-semibold text-slate-900">Satış Performansım</h2>
+        <button onClick={toggle} className="p-1 rounded hover:bg-slate-100 text-slate-500" title={hidden ? 'Tutarları göster' : 'Tutarları gizle'} aria-label={hidden ? 'Tutarları göster' : 'Tutarları gizle'}>
+          {hidden ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+        </button>
+        <Link href="/profit" className="ml-auto text-sm text-indigo-600 whitespace-nowrap">Kârlılık →</Link>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-6">
+        {items.map(([label, vs, p]) => (
+          <div key={label} className="flex sm:block items-baseline justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm text-slate-500">
+              {label}
+              {p.change !== null && !hidden && (
+                <span className={cx('inline-flex items-center text-xs font-semibold', p.change >= 0 ? 'text-emerald-600' : 'text-rose-600')} title={vs}>
+                  {p.change >= 0 ? <ArrowUpRight className="w-3.5 h-3.5" /> : <ArrowDownRight className="w-3.5 h-3.5" />}%{Math.abs(p.change * 100).toLocaleString('tr-TR', { maximumFractionDigits: 1 })}
+                </span>
+              )}
+            </div>
+            <div className="text-right sm:text-left">
+              <div className="text-xl sm:text-2xl font-bold tabular-nums">{hidden ? '••••• ₺' : tl(p.revenue)}</div>
+              <div className="text-[11px] text-slate-400">{hidden ? '' : `${p.orders.toLocaleString('tr-TR')} sipariş`}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </Card>
   );
 }

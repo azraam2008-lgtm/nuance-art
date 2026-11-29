@@ -2,7 +2,7 @@
 import { useIsStaff } from '@/components/role';
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ArrowUpDown, CheckSquare, ChevronLeft, ChevronRight, FileText, Filter, Printer, RotateCcw, Search, Truck, X } from 'lucide-react';
+import { ArrowUpDown, Calculator, CheckSquare, ChevronDown, ChevronLeft, ChevronRight, FileText, Filter, Printer, XCircle, RotateCcw, Search, Truck, X } from 'lucide-react';
 import CostBreakdown, { ProfitBadge } from '@/components/CostBreakdown';
 import InvoiceModal from '@/components/InvoiceModal';
 import { useConnectedMarketplaces, useMarketplaceShortName, useMarketplaces } from '@/components/useMarketplaces';
@@ -15,7 +15,7 @@ type Item = { sku: string; product_title: string; quantity: number; unit_price: 
 interface Order {
   id: string; external_order_id: string; marketplace_name: string; customer_name: string; total_amount: number; status: OrderStatus; order_date: string;
   shipped_at: string | null; tracking_number?: string | null; invoice_number?: string | null; return_reason?: string | null; carrier?: string | null;
-  order_number?: string; package_no?: string | null; delivery_no?: string | null;
+  order_number?: string; package_no?: string | null; delivery_no?: string | null; label_printed_at?: string | null;
   items: Item[];
   cost: Cost | Cost[] | null;
   invoice?: Inv | Inv[] | null;
@@ -54,8 +54,8 @@ const SORT_OPTIONS = [
   ['amount_asc', 'Tutar: düşükten yükseğe'],
 ] as const;
 
-type Filters = { customer: string; orderNo: string; tracking: string; barcode: string; product: string; marketplace: string; deadline: string; invoice: string; from: string; to: string };
-const EMPTY: Filters = { customer: '', orderNo: '', tracking: '', barcode: '', product: '', marketplace: '', deadline: '', invoice: '', from: '', to: '' };
+type Filters = { customer: string; orderNo: string; tracking: string; barcode: string; product: string; marketplace: string; deadline: string; invoice: string; label: string; from: string; to: string };
+const EMPTY: Filters = { customer: '', orderNo: '', tracking: '', barcode: '', product: '', marketplace: '', deadline: '', invoice: '', label: '', from: '', to: '' };
 /** Ana sayfadaki kutulardan gelen bağlantılar: /orders?tab=new, ?deadline=late, ?invoice=missing */
 function fromUrl(sp: URLSearchParams): { tab: string; filters: Filters } {
   const f = { ...EMPTY };
@@ -114,12 +114,14 @@ function OrdersInner() {
   useEffect(() => { setSelected(new Set()); }, [tab, filters, sort, page]);
   const activeCount = Object.entries(filters).filter(([k, v]) => k !== 'marketplace' && v).length;
   const selectedStores = filters.marketplace ? filters.marketplace.split(',').filter(Boolean) as MarketplaceName[] : [];
+  /** Şeritten: sekme + kargo süresi filtresi */
+  const quick = (t: string, dl: string) => { const f = { ...filters, deadline: dl }; setTab(t); setFilters(f); setDraft(f); setShowFilters(true); setPage(0); };
   const setStores = (list: string[]) => { const f = { ...filters, marketplace: list.join(',') }; setFilters(f); setDraft((d) => ({ ...d, marketplace: f.marketplace })); setPage(0); };
   const applyFilters = () => { setFilters(draft); setPage(0); };
   const clearFilters = () => { const keep = { ...EMPTY, marketplace: filters.marketplace }; setDraft(keep); setFilters(keep); setPage(0); };
 
   const params = new URLSearchParams({ page: String(page), pageSize: '50', tab, sort, ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)), ...(chipList.length > 1 && { mps: chipList.join(',') }) });
-  const { data, error, loading, reload } = useLiveData<{ orders: Order[]; total: number; pageSize: number; lateCount?: number; tabCounts?: Record<string, number>; marketplaceCounts?: Record<string, number> }>(`/api/orders?${params}`);
+  const { data, error, loading, reload } = useLiveData<{ orders: Order[]; total: number; pageSize: number; lateCount?: number; tabCounts?: Record<string, number>; marketplaceCounts?: Record<string, number>; strip?: { lateNew: number; lateProcessing: number; dueToday: number }; labelTracking?: boolean }>(`/api/orders?${params}`);
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   const orders = data?.orders ?? [];
   const chosen = orders.filter((o) => selected.has(o.id));
@@ -180,6 +182,41 @@ function OrdersInner() {
   const selectable = orders.filter((o) => !isClosedStatus(o.status));
   const allChecked = selectable.length > 0 && selectable.every((o) => selected.has(o.id));
 
+  /** Kargo etiketi: yazdırılmadıysa kırmızı ve öne çıkar; yazdırıldıysa sakin "tekrar yazdır" */
+  const LabelButton = ({ o, tracking }: { o: Order; tracking: boolean }) => {
+    const printed = tracking && !!o.label_printed_at;
+    const open = () => { window.open(`/orders/labels?ids=${o.id}`, '_blank'); setTimeout(() => reload(), 4000); };
+    return printed ? (
+      <button onClick={open} className="w-full inline-flex items-center justify-center gap-1 rounded-md border border-slate-200 text-slate-500 text-xs py-1.5 hover:bg-slate-50" title={`Yazdırıldı: ${fmtDate(o.label_printed_at)}`}>
+        <Printer className="w-3.5 h-3.5" /> Etiket yazdırıldı ✓
+      </button>
+    ) : (
+      <button onClick={open} className={cx('w-full inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium py-1.5', tracking ? 'bg-rose-600 text-white hover:bg-rose-700' : 'border border-slate-300 text-slate-700 hover:bg-slate-50')}>
+        <Printer className="w-3.5 h-3.5" /> Kargo etiketi yazdır
+      </button>
+    );
+  };
+
+  /** İşlemler menüsü: kargo, fatura, maliyet, iptal */
+  const OrderMenu = ({ o, wide }: { o: Order; wide?: boolean }) => {
+    const closed = isClosedStatus(o.status);
+    return (
+      <details className="relative group">
+        <summary className={cx('list-none cursor-pointer select-none inline-flex items-center justify-center gap-1 rounded-md text-xs text-slate-600 hover:bg-slate-100 py-1.5', wide ? 'w-full' : 'px-2.5 border border-slate-200 py-2')}>
+          İşlemler <ChevronDown className="w-3.5 h-3.5 group-open:rotate-180 transition-transform" />
+        </summary>
+        <div className="absolute right-0 z-30 mt-1 w-52 rounded-lg bg-white shadow-xl ring-1 ring-slate-200 p-1 text-sm" onClick={(e) => (e.currentTarget.parentElement as HTMLDetailsElement).removeAttribute('open')}>
+          {waitingShip(o) && <MenuItem onClick={() => ask([o], 'shipped')}><Truck className="w-4 h-4" /> Kargoya verildi</MenuItem>}
+          {!closed && <MenuItem onClick={() => window.open(`/orders/labels?ids=${o.id}`, '_blank')}><Printer className="w-4 h-4" /> Kargo etiketi / sevk fişi</MenuItem>}
+          <MenuItem onClick={() => setInvoiceFor(o.id)}><FileText className="w-4 h-4" /> Fatura işlemleri</MenuItem>
+          {!staff && <MenuItem onClick={() => setDetail(o.id)}><Calculator className="w-4 h-4" /> Maliyet dökümü</MenuItem>}
+          {!closed && o.status !== 'new' && <MenuItem onClick={() => ask([o], 'returned')}><RotateCcw className="w-4 h-4" /> İade alındı</MenuItem>}
+          {!closed && <MenuItem danger onClick={() => ask([o], 'cancelled')}><XCircle className="w-4 h-4" /> İptal et</MenuItem>}
+        </div>
+      </details>
+    );
+  };
+
   const StatusSelect = ({ o, className }: { o: Order; className?: string }) => (
     <select value={o.status} disabled={isClosedStatus(o.status)} onChange={(e) => ask([o], e.target.value as OrderStatus)}
       className={cx('text-xs rounded-md px-1.5 py-1 border-0 font-medium cursor-pointer disabled:cursor-default', ORDER_STATUS_META[o.status].className, className)}>
@@ -235,6 +272,17 @@ function OrdersInner() {
           </div>
         )}
       </Modal>
+
+      {/* Üst şerit: geciken ve bugün kargolanması gereken siparişler (dokununca süzer) */}
+      {data?.strip && (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-sm">
+          <span className="font-semibold text-slate-800">Geciken Siparişler</span>
+          <button onClick={() => quick('new', 'late')} className="text-slate-600">Yeni: <b className={data.strip.lateNew ? 'text-rose-600 underline' : 'text-slate-400'}>{data.strip.lateNew} adet</b></button>
+          <button onClick={() => quick('processing', 'late')} className="text-slate-600">İşleme alınanlar: <b className={data.strip.lateProcessing ? 'text-rose-600 underline' : 'text-slate-400'}>{data.strip.lateProcessing} adet</b></button>
+          <span className="hidden sm:block w-px h-5 bg-slate-200" />
+          <button onClick={() => quick('all', 'today')} className="text-slate-600">Bugün kargolanması gereken: <b className={data.strip.dueToday ? 'text-amber-700 underline' : 'text-slate-400'}>{data.strip.dueToday} adet</b></button>
+        </div>
+      )}
 
       {/* Mağaza seçimi: dokununca hemen süzülür, birden çok seçilebilir */}
       {chipList.length > 1 && (
@@ -301,6 +349,11 @@ function OrdersInner() {
                 <option value="late">Süresi geçenler</option>
                 <option value="today">Bugün dolanlar</option>
                 <option value="ok">Süresi olanlar</option>
+              </FilterSelect>
+              <FilterSelect label="Kargo etiketi" value={draft.label} onChange={(v) => setDraft({ ...draft, label: v })}>
+                <option value="">Tümü</option>
+                <option value="unprinted">Etiketi yazdırılmayanlar</option>
+                <option value="printed">Etiketi yazdırılanlar</option>
               </FilterSelect>
               <FilterSelect label="Fatura" value={draft.invoice} onChange={(v) => setDraft({ ...draft, invoice: v })}>
                 <option value="">Tümü</option>
@@ -378,11 +431,10 @@ function OrdersInner() {
                     </div>
                     <div className="flex items-center gap-2">
                       <StatusSelect o={o} className="py-2 flex-1 min-w-0" />
-                      {waitingShip(o) && (<>
-                        <a href={`/orders/labels?ids=${o.id}`} target="_blank" rel="noreferrer" className="p-2 rounded-md bg-slate-100 text-slate-600" aria-label="Kargo etiketi yazdır"><Printer className="w-4 h-4" /></a>
-                        <button onClick={() => ask([o], 'shipped')} className="p-2 rounded-md bg-indigo-50 text-indigo-700" aria-label="Kargoya verildi"><Truck className="w-4 h-4" /></button>
-                      </>)}
+                      {waitingShip(o) && <button onClick={() => ask([o], 'shipped')} className="p-2 rounded-md bg-indigo-50 text-indigo-700" aria-label="Kargoya verildi"><Truck className="w-4 h-4" /></button>}
+                      <OrderMenu o={o} />
                     </div>
+                    {waitingShip(o) && <LabelButton o={o} tracking={!!data?.labelTracking} />}
                   </div>
                 </Card>
               );
@@ -435,13 +487,11 @@ function OrdersInner() {
                           <div className="flex justify-end"><InvoiceBadge o={o} onOpen={() => setInvoiceFor(o.id)} /></div>
                         </td>
                         <td className="px-3 py-3">
-                          <StatusSelect o={o} />
-                          {waitingShip(o) && (
-                            <div className="flex flex-col gap-1 mt-2">
-                              <a href={`/orders/labels?ids=${o.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-indigo-700"><Printer className="w-3.5 h-3.5" /> Etiket yazdır</a>
-                              <button onClick={() => ask([o], 'shipped')} className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-indigo-700"><Truck className="w-3.5 h-3.5" /> Kargoya verildi</button>
-                            </div>
-                          )}
+                          <div className="w-44 space-y-1.5">
+                            <StatusSelect o={o} className="w-full" />
+                            {waitingShip(o) && <LabelButton o={o} tracking={!!data?.labelTracking} />}
+                            <OrderMenu o={o} wide />
+                          </div>
                         </td>
                       </tr>
                     );
@@ -527,4 +577,8 @@ function FilterSelect({ label, value, onChange, children }: { label: string; val
       <select value={value} onChange={(e) => onChange(e.target.value)} className={`${inputClass} py-1.5`}>{children}</select>
     </label>
   );
+}
+
+function MenuItem({ children, onClick, danger }: { children: ReactNode; onClick: () => void; danger?: boolean }) {
+  return <button onClick={onClick} className={cx('w-full flex items-center gap-2 px-2.5 py-2 rounded-md text-left', danger ? 'text-rose-600 hover:bg-rose-50' : 'text-slate-700 hover:bg-slate-50')}>{children}</button>;
 }
