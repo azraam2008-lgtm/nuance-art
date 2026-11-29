@@ -40,7 +40,7 @@ export const GET = handle(async () => {
       a.units += r.quantity; a.revenue += r.quantity * Number(r.unit_price);
       agg.set(r.product_id, a);
     }
-    const topIds = [...agg.entries()].sort((a, b) => b[1].units - a[1].units).slice(0, 6).map(([id]) => id);
+    const topIds = [...agg.entries()].sort((a, b) => b[1].units - a[1].units).slice(0, 8).map(([id]) => id);
     const rows = topIds.length ? must(await db().from('products').select('id, sku, title, image_url, total_stock').in('id', topIds)) as Array<{ id: string; sku: string; title: string; image_url: string | null; total_stock: number }> : [];
     return topIds.map((id) => { const p = rows.find((x) => x.id === id); return p ? { ...p, ...agg.get(id)! } : null; }).filter(Boolean);
   })();
