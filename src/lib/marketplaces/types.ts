@@ -136,6 +136,8 @@ export interface CustomerQuestion {
   createdAt: string | null;
   answered: boolean;
   answer: string | null;
+  /** Cevap tarihi (cevaplama süresi istatistiği için) */
+  answeredAt?: string | null;
 }
 
 export interface InvoiceLinkUpdate { externalOrderId: string; raw: unknown; invoiceNumber: string; invoiceLink: string; invoiceDate: string }

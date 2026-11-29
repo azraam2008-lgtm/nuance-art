@@ -272,6 +272,7 @@ export class TrendyolAdapter implements MarketplaceAdapter {
           productTitle: str(x.productName), imageUrl: str(x.imageUrl) || null, productUrl: str(x.webUrl) || null,
           createdAt: x.creationDate != null ? new Date(num(x.creationDate)).toISOString() : null,
           answered: !!str(ans.text) || str(x.status) === 'ANSWERED', answer: str(ans.text) || null,
+          answeredAt: ans.creationDate != null ? new Date(num(ans.creationDate)).toISOString() : null,
         });
       }
       if (page + 1 >= num(res.totalPages, 1)) break;

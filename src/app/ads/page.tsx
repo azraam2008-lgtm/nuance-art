@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import TrendyolShortcuts from '@/components/TrendyolShortcuts';
 import { ExternalLink, Lightbulb, Megaphone, Plus, Trash2 } from 'lucide-react';
 import { BASE_MARKETPLACES, MARKETPLACE_META, type MarketplaceName } from '@/lib/marketplaces/meta';
 import { AD_GUIDES } from '@/lib/marketplaces/ads';
@@ -87,6 +88,8 @@ export default function AdsPage() {
           </Card>
         )}
       </div>
+
+      <TrendyolShortcuts />
 
       <Card className="p-6 space-y-4">
         <h2 className="font-semibold">Reklam harcamaları</h2>
