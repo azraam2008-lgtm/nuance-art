@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { ArrowDownRight, ArrowUpRight, Download, Minus, Package, ShoppingBag, ShoppingCart } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useLiveData } from '@/components/live';
+import TrendyolShortcuts from '@/components/TrendyolShortcuts';
 import { useIsStaff } from '@/components/role';
 import { useConnectedMarketplaces, useMarketplaceShortName } from '@/components/useMarketplaces';
 import { Card, ErrorBox, PageLoader, ProductImage, cx, tl, tl2 } from '@/components/ui';
@@ -180,6 +181,8 @@ export default function ReportsPage() {
               </ul>
             )}
           </Card>
+
+          <TrendyolShortcuts />
 
           <div className="flex flex-wrap gap-2 text-sm">
             {!staff && <Link href="/profit" className="rounded-lg border border-slate-200 bg-white px-3 py-2 hover:bg-slate-50">Kârlılık raporu →</Link>}

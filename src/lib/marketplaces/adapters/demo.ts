@@ -18,8 +18,12 @@ export class DemoAdapter implements MarketplaceAdapter {
 
   /** Deneme mağazası: örnek müşteri soruları (yalnızca Trendyol'da, gerçek davranışa benzesin) */
   async fetchQuestions(opts: { answered: boolean }): Promise<CustomerQuestion[]> {
-    if (!this.name.startsWith('trendyol') || opts.answered) return [];
+    if (!this.name.startsWith('trendyol')) return [];
     const now = Date.now();
+    if (opts.answered) return [
+      { id: `${this.name}-a1`, text: 'Ürün pamuklu mu?', customerName: 'S** T**', productTitle: 'Örnek ürün — Pamuk Nevresim', imageUrl: null, productUrl: null, createdAt: new Date(now - 30 * 3600_000).toISOString(), answered: true, answer: 'Merhaba, ürünümüz %100 pamuktur. İyi günler dileriz.', answeredAt: new Date(now - 29.6 * 3600_000).toISOString() },
+      { id: `${this.name}-a2`, text: 'Kargoya ne zaman verilir?', customerName: 'E** K**', productTitle: 'Örnek ürün — Waffle Pike', imageUrl: null, productUrl: null, createdAt: new Date(now - 60 * 3600_000).toISOString(), answered: true, answer: 'Siparişiniz 1 iş günü içinde kargoya verilir.', answeredAt: new Date(now - 57 * 3600_000).toISOString() },
+    ];
     return [
       { id: `${this.name}-q1`, text: 'Merhaba, bu ürünün kumaşı yıkanınca çeker mi?', customerName: 'A** Y**', productTitle: 'Örnek ürün — Kadife Kırlent Kılıfı 45x45', imageUrl: null, productUrl: null, createdAt: new Date(now - 3 * 3600_000).toISOString(), answered: false, answer: null },
       { id: `${this.name}-q2`, text: 'Siparişim ne zaman kargoya verilir?', customerName: 'M** K**', productTitle: 'Örnek ürün — Waffle Pike', imageUrl: null, productUrl: null, createdAt: new Date(now - 26 * 3600_000).toISOString(), answered: false, answer: null },
