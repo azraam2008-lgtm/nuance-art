@@ -11,6 +11,8 @@ export interface DistOrder {
   /** Trendyol paket geçmişi (Delivered zamanı için) */
   history?: Array<{ status?: string; createdDate?: number }> | null;
   items: Array<{ quantity: number }>;
+  total_amount?: number;
+  customer_name?: string | null;
   cost?: { deadline: string | null; fast_eligible: boolean | null; fast_met: boolean | null } | null;
 }
 
@@ -127,3 +129,63 @@ export function opsMetrics(orders: DistOrder[]): OpsMetrics {
 
 /** Ay anahtarı (Türkiye saatine göre) */
 export const monthOf = (iso: string) => tr(iso).toISOString().slice(0, 7);
+
+/** Ortalama sipariş tutarı ve siparişteki ortalama ürün adedi (iptal/iade hariç) */
+export function orderAverages(orders: DistOrder[]): { avgAmount: number; avgUnits: number; orders: number } {
+  let n = 0, amount = 0, u = 0;
+  for (const o of orders) { if (CLOSED.has(o.status)) continue; n++; amount += Number(o.total_amount) || 0; u += units(o); }
+  return { avgAmount: n ? r2(amount / n) : 0, avgUnits: n ? Math.round((u / n) * 10) / 10 : 0, orders: n };
+}
+
+export const AMOUNT_BUCKETS: Array<[number, number | null]> = [[0, 249], [250, 499], [500, 749], [750, 999], [1000, 1499], [1500, 1999], [2000, 2999], [3000, null]];
+
+/** Tutar bazlı dağılım (sipariş tutarı aralıkları, ₺) */
+export function amountDist(orders: DistOrder[]): Array<{ label: string; count: number; share: number }> {
+  const c = AMOUNT_BUCKETS.map(() => 0);
+  let n = 0;
+  for (const o of orders) {
+    if (CLOSED.has(o.status)) continue;
+    n++;
+    const a = Math.floor(Number(o.total_amount) || 0);
+    const i = AMOUNT_BUCKETS.findIndex(([lo, hi]) => a >= lo && (hi == null || a <= hi));
+    c[i < 0 ? 0 : i]++;
+  }
+  const f = (x: number) => x.toLocaleString('tr-TR');
+  return AMOUNT_BUCKETS.map(([lo, hi], i) => ({ label: hi == null ? `${f(lo)} ₺ ve üzeri` : `${f(lo)} – ${f(hi)} ₺`, count: c[i], share: n ? c[i] / n : 0 }));
+}
+
+/** İsim karşılaştırması için sadeleştirme */
+export const customerKey = (s: string | null | undefined) => (s ?? '').toLocaleLowerCase('tr').replace(/\s+/g, ' ').trim();
+
+/**
+ * Yeni & mevcut müşteri: aralıktaki siparişin müşterisi daha önce (aralık başından önce) sipariş verdiyse "mevcut".
+ * Pazaryerleri müşteri kimliği vermediği için isimle eşleştirilir (yaklaşık).
+ */
+export function customerSplit(orders: DistOrder[], before: Set<string>): { newCount: number; existingCount: number; unknown: number } {
+  let newCount = 0, existingCount = 0, unknown = 0;
+  for (const o of orders) {
+    if (CLOSED.has(o.status)) continue;
+    const k = customerKey(o.customer_name);
+    if (!k) { unknown++; continue; }
+    if (before.has(k)) existingCount++; else newCount++;
+  }
+  return { newCount, existingCount, unknown };
+}
+
+export interface ProductSaleRow { order_status: string; product_id: string | null; sku: string; title: string; quantity: number }
+
+/** Ürün bazlı satış: brüt sipariş adedi, brüt satış adedi, iptal ve iade adet/oranları */
+export function productSales(rows: ProductSaleRow[]): Array<{ key: string; productId: string | null; sku: string; title: string; orders: number; units: number; cancelled: number; returned: number; cancelRate: number; returnRate: number }> {
+  const m = new Map<string, { key: string; productId: string | null; sku: string; title: string; orders: number; units: number; cancelled: number; returned: number }>();
+  for (const r of rows) {
+    const key = r.product_id ?? `sku:${r.sku || r.title}`;
+    const x = m.get(key) ?? { key, productId: r.product_id, sku: r.sku, title: r.title, orders: 0, units: 0, cancelled: 0, returned: 0 };
+    const q = Number(r.quantity) || 0;
+    x.orders++; x.units += q;
+    if (r.order_status === 'cancelled') x.cancelled += q;
+    if (r.order_status === 'returned') x.returned += q;
+    m.set(key, x);
+  }
+  return [...m.values()].map((x) => ({ ...x, cancelRate: x.units ? x.cancelled / x.units : 0, returnRate: x.units ? x.returned / x.units : 0 }))
+    .sort((a, b) => b.units - a.units);
+}

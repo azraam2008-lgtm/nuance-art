@@ -34,4 +34,19 @@ assert.equal(ops.deliveryHours, 48, 'Delivered TR saati → UTC');
 assert.equal(ops.fastShare, 0.5);
 assert.equal(ops.fastOnTime, 1);
 assert.equal(monthOf('2026-11-30T22:00:00Z'), '2026-12', 'Türkiye saatine göre ay');
+import { amountDist, customerSplit, orderAverages, productSales } from '../src/lib/reports/distribution';
+const av = orderAverages([o({ order_date: 'x', total_amount: 100, items: [{ quantity: 1 }] }), o({ order_date: 'x', total_amount: 300, items: [{ quantity: 2 }] }), o({ order_date: 'x', total_amount: 999, status: 'cancelled' })]);
+assert.deepEqual(av, { avgAmount: 200, avgUnits: 1.5, orders: 2 });
+const ad = amountDist([o({ order_date: 'x', total_amount: 249.9 }), o({ order_date: 'x', total_amount: 250 }), o({ order_date: 'x', total_amount: 5000 })]);
+assert.equal(ad[0].count, 1, '249,90 → 0-249'); assert.equal(ad[1].count, 1); assert.equal(ad[7].count, 1, '3000 ve üzeri');
+const cs = customerSplit([o({ order_date: 'x', customer_name: 'Ayşe  YILMAZ' }), o({ order_date: 'x', customer_name: 'Mehmet Kaya' }), o({ order_date: 'x' })], new Set(['ayşe yılmaz']));
+assert.deepEqual(cs, { newCount: 1, existingCount: 1, unknown: 1 });
+const ps = productSales([
+  { order_status: 'delivered', product_id: 'p1', sku: 'A', title: 'A', quantity: 2 },
+  { order_status: 'cancelled', product_id: 'p1', sku: 'A', title: 'A', quantity: 1 },
+  { order_status: 'returned', product_id: null, sku: 'B', title: 'B', quantity: 1 },
+]);
+assert.equal(ps[0].productId, 'p1'); assert.equal(ps[0].orders, 2); assert.equal(ps[0].units, 3); assert.equal(ps[0].cancelled, 1);
+assert.equal(Math.round(ps[0].cancelRate * 100), 33);
+assert.equal(ps[1].returnRate, 1, 'ürüne bağlı olmayan satır stok koduyla gruplanır');
 console.log('distribution.test.ts: tüm kontroller geçti');
