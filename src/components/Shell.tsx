@@ -3,7 +3,7 @@ import { RoleProvider, STAFF_HIDDEN, type Role } from '@/components/role';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { MessageCircleQuestion, BarChart3, Boxes, ChevronDown, Lightbulb, ListChecks, Receipt, Calculator, LayoutDashboard, LogOut, Megaphone, Menu, Package, Plus, PlusCircle, Scale, Settings, ShoppingCart, TrendingUp, UserCog, X, Zap, Store, type LucideIcon } from 'lucide-react';
+import { LineChart, MessageCircleQuestion, BarChart3, Boxes, ChevronDown, Lightbulb, ListChecks, Receipt, Calculator, LayoutDashboard, LogOut, Megaphone, Menu, Package, Plus, PlusCircle, Scale, Settings, ShoppingCart, TrendingUp, UserCog, X, Zap, Store, type LucideIcon } from 'lucide-react';
 import StoreSwitcher from './StoreSwitcher';
 import { accentVars } from '@/lib/theme';
 import { BASE_MARKETPLACES, MARKETPLACE_META, type MarketplaceName } from '@/lib/marketplaces/meta';
@@ -24,6 +24,7 @@ const GROUPS: NavGroup[] = [
   ] },
   { label: 'Siparişler', icon: ShoppingCart, href: '/orders' },
   { label: 'Raporlar', icon: BarChart3, items: [
+    { href: '/reports', label: 'Rapor Özeti', icon: LineChart, hint: 'Ciro, satış adedi, en çok satanlar' },
     { href: '/profit', label: 'Kârlılık', icon: TrendingUp, hint: 'Ciro, kâr, pazaryeri karşılaştırması' },
     { href: '/insights', label: 'Öneriler', icon: Lightbulb, hint: 'Stok, satış ve iade analizleri' },
     { href: '/expenses', label: 'Giderler', icon: Receipt, hint: 'Kira, maaş gibi işletme giderleri' },
