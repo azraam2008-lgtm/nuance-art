@@ -3,7 +3,7 @@ import { RoleProvider, STAFF_HIDDEN, type Role } from '@/components/role';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { LineChart, MessageCircleQuestion, BarChart3, Boxes, ChevronDown, Lightbulb, ListChecks, Receipt, Calculator, LayoutDashboard, LogOut, Megaphone, Menu, Package, Plus, PlusCircle, Scale, Settings, ShoppingCart, TrendingUp, UserCog, X, Zap, Store, type LucideIcon } from 'lucide-react';
+import { LineChart, MessageCircleQuestion, BarChart3, Boxes, ChevronDown, Lightbulb, Receipt, Calculator, LayoutDashboard, LogOut, Megaphone, Menu, Package, Plus, PlusCircle, Settings, ShoppingCart, TrendingUp, UserCog, X, Zap, Store, type LucideIcon } from 'lucide-react';
 import StoreSwitcher from './StoreSwitcher';
 import { accentVars } from '@/lib/theme';
 import { BASE_MARKETPLACES, MARKETPLACE_META, type MarketplaceName } from '@/lib/marketplaces/meta';
@@ -29,9 +29,7 @@ const GROUPS: NavGroup[] = [
     { href: '/insights', label: 'Öneriler', icon: Lightbulb, hint: 'Stok, satış ve iade analizleri' },
     { href: '/expenses', label: 'Giderler', icon: Receipt, hint: 'Kira, maaş gibi işletme giderleri' },
     { href: '/ads', label: 'Reklam', icon: Megaphone, hint: 'Reklam harcamaları' },
-    { href: '/pricing', label: 'Fiyat Hesaplayıcı', icon: Calculator, hint: 'Hangi fiyatla ne kazanırım?' },
-    { href: '/rules', label: 'Maliyet Kuralları', icon: Scale, hint: 'Komisyon ve kargo bedelleri' },
-    { href: '/operations', label: 'İşlem Merkezi', icon: ListChecks, hint: 'Gönderilemeyen işlemler' },
+    { href: '/tools', label: 'Fiyat & İşlem Araçları', icon: Calculator, hint: 'Fiyat hesaplayıcı, komisyon kuralları, işlem merkezi' },
   ] },
 ];
 /** Sağ üstteki hesap menüsü */

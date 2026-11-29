@@ -36,7 +36,7 @@ export default function DashboardPage() {
   const processing = (c.approved ?? 0) + (c.preparing ?? 0) + (c.invoiced ?? 0);
 
   const alerts = [
-    (h.jobsFailed ?? 0) > 0 && { href: '/operations', text: `${h.jobsFailed} işlem pazaryerine gönderilemedi — İşlem Merkezi'nde nedenini görün.` },
+    (h.jobsFailed ?? 0) > 0 && { href: '/tools?tab=operations', text: `${h.jobsFailed} işlem pazaryerine gönderilemedi — İşlem Merkezi'nde nedenini görün.` },
     h.unsynced + h.errors > 0 && { href: '/stock', text: `${h.unsynced + h.errors} ilanda stok/yayın sorunu var — Stok sayfasından "Tümünü eşitle".` },
     h.pending > 0 && { href: '/products', text: `${h.pending} ilan pazaryeri onayı bekliyor.` },
     ...unnamed.map((m) => ({ href: '/settings', text: `${MARKETPLACE_META[m].label}'da iki mağazanız var — ikisine de adını verin (API Bağlantıları).` })),
