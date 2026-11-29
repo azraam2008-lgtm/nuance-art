@@ -28,6 +28,8 @@ export default function PricingPage() {
   const [mps, setMps] = useState<MarketplaceName[]>([...BASE_MARKETPLACES]);
   const [ovr, setOvr] = useState<Record<string, Override>>(() => Object.fromEntries(BASE_MARKETPLACES.map((m) => [m, { ...EMPTY_OVR, carrier: m === 'trendyol' ? 'TEX' : '', sameDayTag: m === 'trendyol', handlingDays: m === 'trendyol' ? '0' : '' }])));
   const [showOvr, setShowOvr] = useState(false);
+  const [more, setMore] = useState(false);
+  const [details, setDetails] = useState(false);
   const [results, setResults] = useState<Result[] | null>(null);
   const [selected, setSelected] = useState<MarketplaceName | null>(null);
   const [busy, setBusy] = useState(false);
@@ -63,8 +65,8 @@ export default function PricingPage() {
           })),
         },
       });
-      setResults(r.results);
-      setSelected((s) => s ?? r.results[0]?.marketplace ?? null);
+      setResults(r.results ?? []);
+      setSelected((s) => s ?? r.results?.[0]?.marketplace ?? null);
     } catch (e) {
       toast((e as Error).message, 'err');
     } finally {
@@ -80,8 +82,9 @@ export default function PricingPage() {
   return (
     <div className="space-y-6 fade-in">
       <Card className="p-5 space-y-4">
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-          <div className="col-span-2">
+        <p className="text-sm text-slate-600">Ürünün maliyetini ve ne kadar kâr istediğinizi yazın; her pazaryeri için satmanız gereken fiyatı hesaplayalım.</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="sm:col-span-2">
             <Field label="Ürün (isteğe bağlı — maliyet ve ayarları doldurur)">
               <select className={inputClass} value={productId} onChange={(e) => setProductId(e.target.value)}>
                 <option value="">Elle gir</option>
@@ -90,22 +93,26 @@ export default function PricingPage() {
             </Field>
           </div>
           <Field label="Birim maliyet (KDV hariç ₺)"><input className={inputClass} type="number" step="0.01" value={f.unitCostNet} onChange={set('unitCostNet')} /></Field>
+          <Field label={targetLabel}>
+            <div className="flex gap-1.5">
+              <input className={inputClass} type="number" step="0.1" value={f.targetValue} onChange={set('targetValue')} />
+              <select className={`${inputClass} !w-auto`} value={f.targetType} onChange={set('targetType')} title="Hedef türü">
+                <option value="margin_on_cost">% maliyet</option>
+                <option value="margin_on_revenue">% ciro</option>
+                <option value="profit">₺ sabit</option>
+              </select>
+            </div>
+          </Field>
+        </div>
+        <button type="button" className="text-xs text-indigo-600" onClick={() => setMore((v) => !v)}>{more ? '− Daha az ayar' : '+ Daha fazla ayar (KDV, desi, ambalaj, reklam, iade riski, pazaryerleri)'}</button>
+        {more && (<>
+        <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
           <Field label="Ürün KDV oranı (%)"><input className={inputClass} type="number" value={f.vatRate} onChange={(e) => setF((x) => ({ ...x, vatRate: e.target.value, costVatRate: x.costVatRate === x.vatRate ? e.target.value : x.costVatRate }))} /></Field>
           <Field label="Maliyet KDV (%)"><input className={inputClass} type="number" value={f.costVatRate} onChange={set('costVatRate')} /></Field>
           <Field label="Desi"><input className={inputClass} type="number" step="0.5" value={f.desi} onChange={set('desi')} /></Field>
           <Field label="Ambalaj (KDV hariç ₺)"><input className={inputClass} type="number" step="0.01" value={f.packagingNet} onChange={set('packagingNet')} /></Field>
-          <Field label="Hedef türü">
-            <select className={inputClass} value={f.targetType} onChange={set('targetType')}>
-              <option value="margin_on_cost">Maliyet üzerinden % (Excel modeli)</option>
-              <option value="margin_on_revenue">Ciro üzerinden marj %</option>
-              <option value="profit">Sabit net kâr ₺</option>
-            </select>
-          </Field>
-          <Field label={targetLabel}><input className={inputClass} type="number" step="0.1" value={f.targetValue} onChange={set('targetValue')} /></Field>
-          <div className="grid grid-cols-2 gap-2">
-            <Field label="Reklam %"><input className={inputClass} type="number" step="0.1" value={f.adRate} onChange={set('adRate')} /></Field>
-            <Field label="İade riski %"><input className={inputClass} type="number" step="0.1" value={f.returnRiskRate} onChange={set('returnRiskRate')} /></Field>
-          </div>
+          <Field label="Reklam %"><input className={inputClass} type="number" step="0.1" value={f.adRate} onChange={set('adRate')} /></Field>
+          <Field label="İade riski %"><input className={inputClass} type="number" step="0.1" value={f.returnRiskRate} onChange={set('returnRiskRate')} /></Field>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {BASE_MARKETPLACES.map((m) => (
@@ -115,8 +122,6 @@ export default function PricingPage() {
             </label>
           ))}
           <button className="text-xs text-indigo-600 ml-2" onClick={() => setShowOvr((v) => !v)}>{showOvr ? '− ' : '+ '}Pazaryeri ayarları (komisyon, Bugün Kargoda, termin, kargo)</button>
-          <span className="flex-1" />
-          <Button onClick={calc} loading={busy}><Sparkles className="w-4 h-4" /> Fiyatları Hesapla</Button>
         </div>
         {showOvr && (
           <div className="overflow-x-auto border-t border-slate-100 pt-3">
@@ -138,6 +143,8 @@ export default function PricingPage() {
             </table>
           </div>
         )}
+        </>)}
+        <div className="flex justify-end"><Button onClick={calc} loading={busy}><Sparkles className="w-4 h-4" /> Fiyatları Hesapla</Button></div>
       </Card>
 
       {!results ? <div className="flex justify-center py-16 text-slate-400"><Loader2 className="w-6 h-6 animate-spin" /></div> : (
@@ -146,13 +153,13 @@ export default function PricingPage() {
             <thead className="bg-slate-50 text-slate-500 text-xs uppercase">
               <tr>
                 <th className="text-left px-4 py-3">Pazaryeri</th>
-                <th className="text-right px-4 py-3">Önerilen Fiyat</th>
-                <th className="text-right px-4 py-3">Vitrin Fiyatı</th>
-                <th className="text-right px-4 py-3">Net Kâr (vitrin)</th>
-                <th className="text-right px-4 py-3">Komisyon</th>
-                <th className="text-right px-4 py-3">Bedeller</th>
-                <th className="text-right px-4 py-3">Kargo</th>
-                <th className="text-right px-4 py-3">Stopaj</th>
+                {details && <th className="text-right px-4 py-3">Hesaplanan</th>}
+                <th className="text-right px-4 py-3">Önerilen satış fiyatı</th>
+                <th className="text-right px-4 py-3">Net kârınız</th>
+                {details && <th className="text-right px-4 py-3">Komisyon</th>}
+                {details && <th className="text-right px-4 py-3">Bedeller</th>}
+                {details && <th className="text-right px-4 py-3">Kargo</th>}
+                {details && <th className="text-right px-4 py-3">Stopaj</th>}
                 <th className="text-right px-4 py-3">Marj</th>
               </tr>
             </thead>
@@ -164,17 +171,17 @@ export default function PricingPage() {
                   <tr key={r.marketplace} onClick={() => setSelected(r.marketplace)} className={cx('cursor-pointer hover:bg-slate-50', selected === r.marketplace && 'bg-indigo-50/60')}>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2"><MarketplaceBadge name={r.marketplace} />{!r.verified && <span title="Kural ikincil kaynaklardan; satıcı panelinden doğrulayın" className="text-[10px] text-amber-700 bg-amber-50 rounded px-1">doğrulanmadı</span>}</div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">%{r.inputs.commissionRate.toFixed(1)} kom. · {r.inputs.carrier}{r.inputs.sameDayTag ? ' · Bugün Kargoda' : ''}{r.inputs.handlingDays <= 1 ? ` · ${r.inputs.handlingDays} gün termin` : ''}</div>
+                      {details && <div className="text-[11px] text-slate-500 mt-0.5">%{r.inputs.commissionRate.toFixed(1)} kom. · {r.inputs.carrier}{r.inputs.sameDayTag ? ' · Bugün Kargoda' : ''}{r.inputs.handlingDays <= 1 ? ` · ${r.inputs.handlingDays} gün termin` : ''}</div>}
                     </td>
-                    {!a || !c ? <td colSpan={8} className="px-4 py-3 text-rose-600 text-xs">Bu hedefe ulaşan fiyat bulunamadı.</td> : (
+                    {!a || !c ? <td colSpan={details ? 8 : 3} className="px-4 py-3 text-rose-600 text-xs">Bu hedefe ulaşan fiyat bulunamadı.</td> : (
                       <>
-                        <td className="px-4 py-3 text-right tabular-nums">{tl2(a.price)}</td>
+                        {details && <td className="px-4 py-3 text-right tabular-nums text-slate-500">{tl2(a.price)}</td>}
                         <td className="px-4 py-3 text-right tabular-nums font-bold">{tl2(a.charm)}</td>
                         <td className={cx('px-4 py-3 text-right tabular-nums font-semibold', c.netProfit < 0 ? 'text-rose-600' : 'text-emerald-700')}>{tl2(c.netProfit)}</td>
-                        <td className="px-4 py-3 text-right tabular-nums">{tl2(c.totals.commission)}</td>
-                        <td className="px-4 py-3 text-right tabular-nums">{tl2(c.totals.fee)}</td>
-                        <td className="px-4 py-3 text-right tabular-nums">{tl2(c.totals.shipping)}</td>
-                        <td className="px-4 py-3 text-right tabular-nums">{tl2(c.totals.tax)}</td>
+                        {details && <td className="px-4 py-3 text-right tabular-nums">{tl2(c.totals.commission)}</td>}
+                        {details && <td className="px-4 py-3 text-right tabular-nums">{tl2(c.totals.fee)}</td>}
+                        {details && <td className="px-4 py-3 text-right tabular-nums">{tl2(c.totals.shipping)}</td>}
+                        {details && <td className="px-4 py-3 text-right tabular-nums">{tl2(c.totals.tax)}</td>}
                         <td className="px-4 py-3 text-right tabular-nums">%{(c.marginOnRevenue * 100).toFixed(1)}</td>
                       </>
                     )}
@@ -183,11 +190,14 @@ export default function PricingPage() {
               })}
             </tbody>
           </table>
-          <div className="px-4 py-2 text-[11px] text-slate-500 border-t border-slate-100">Tutarlar kâra etkisidir (indirilebilir KDV hariç). Önerilen fiyat hedefi tutturan en düşük KDV dahil satış fiyatıdır; vitrin fiyatı x,90'a yuvarlanır.</div>
+          <div className="px-4 py-2 text-[11px] text-slate-500 border-t border-slate-100 flex flex-wrap items-center gap-2">
+            <span className="flex-1 min-w-[200px]">Önerilen fiyat, hedef kârınızı tutturan ve x,90'a yuvarlanmış KDV dahil satış fiyatıdır. Komisyon, kargo ve bedeller düşülmüştür.</span>
+            <button type="button" onClick={() => setDetails((v) => !v)} className="text-indigo-600 font-medium whitespace-nowrap">{details ? 'Ayrıntıları gizle' : 'Ayrıntıları göster (komisyon, kargo, döküm)'}</button>
+          </div>
         </Card>
       )}
 
-      {sel?.advice && <Detail r={sel} />}
+      {details && sel?.advice && <Detail r={sel} />}
     </div>
   );
 }
