@@ -1,7 +1,7 @@
 import { handle, HttpError, istanbulDate } from '@/lib/api';
 import { db, must } from '@/lib/supabase/server';
 import { isMarketplace } from '@/lib/marketplaces/meta';
-import { change, daily, hourlyCumulative, istanbulParts, METRICS, topProducts, totals, type ReportOrder } from '@/lib/reports/summary';
+import { change, daily, hourlyCumulative, hourlyCumulativeMetric, istanbulParts, METRICS, uniqueCustomers, topProducts, totals, type ReportOrder } from '@/lib/reports/summary';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +13,7 @@ async function loadOrders(from: string, to: string, marketplaces: string[]): Pro
   const out: ReportOrder[] = [];
   for (let off = 0; off < 100_000; off += 1000) {
     let q = db().from('orders')
-      .select('order_date, status, total_amount, items:order_items(product_id, product_title, quantity), cost:order_costs(commission, revenue_net, net_profit)')
+      .select('order_date, status, total_amount, customer_name, items:order_items(product_id, product_title, quantity), cost:order_costs(commission, revenue_net, net_profit)')
       .gte('order_date', `${from}T00:00:00+03:00`).lte('order_date', `${to}T23:59:59.999+03:00`)
       .order('order_date').range(off, off + 999);
     if (marketplaces.length) q = q.in('marketplace_name', marketplaces);
@@ -67,7 +67,10 @@ export const GET = handle(async (req: Request) => {
     range: { from, to, prevFrom, prevTo, days: len },
     live: {
       today: tT, yesterday: yT,
-      changes: { netRevenue: change(tT.netRevenue, yT.netRevenue), netOrders: change(tT.netOrders, yT.netOrders), netUnits: change(tT.netUnits, yT.netUnits) },
+      changes: { netRevenue: change(tT.netRevenue, yT.netRevenue), netOrders: change(tT.netOrders, yT.netOrders), netUnits: change(tT.netUnits, yT.netUnits), customers: change(uniqueCustomers(todayOrders), uniqueCustomers(yOrders)) },
+      customers: { today: uniqueCustomers(todayOrders), yesterday: uniqueCustomers(yOrders) },
+      // Seçilen kutuya göre grafik: her metrik için bugün/dün saat saat birikimli seri
+      hourly: Object.fromEntries((['netRevenue', 'netOrders', 'netUnits', 'customers'] as const).map((m) => [m, { today: hourlyCumulativeMetric(todayOrders, today, m), yesterday: hourlyCumulativeMetric(yOrders, yesterday, m) }])),
       hourlyToday: hourlyCumulative(todayOrders, today),
       hourlyYesterday: hourlyCumulative(yOrders, yesterday),
       topToday: await withImages(topProducts(todayOrders, 5)),

@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { ArrowDownRight, ArrowUpRight, Download, Minus, Package, ShoppingBag, ShoppingCart } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Download, Minus, Package, ShoppingBag, ShoppingCart, Users, Wallet } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useLiveData } from '@/components/live';
 import TrendyolShortcuts from '@/components/TrendyolShortcuts';
@@ -15,7 +15,8 @@ type Totals = { netRevenue: number; netUnits: number; netOrders: number; avgOrde
 type Top = { productId: string | null; title: string; units: number; revenue: number; imageUrl: string | null; stock: number | null };
 interface Report {
   range: { from: string; to: string; prevFrom: string; prevTo: string; days: number };
-  live: { today: Totals; yesterday: Totals; changes: Record<string, number | null>; hourlyToday: number[]; hourlyYesterday: number[]; topToday: Top[] };
+  live: { today: Totals; yesterday: Totals; changes: Record<string, number | null>; hourlyToday: number[]; hourlyYesterday: number[]; topToday: Top[];
+    customers?: { today: number; yesterday: number }; hourly?: Record<string, { today: number[]; yesterday: number[] }> };
   metrics: Totals; previous: Totals; changes: Record<string, number | null>;
   series: Array<{ day: string } & Totals>;
   topRange: Top[];
@@ -215,58 +216,73 @@ function Change({ value, lowerIsBetter }: { value: number | null | undefined; lo
   );
 }
 
-/** Genel Performansım: bugünkü net ciro dünle karşılaştırmalı, saat saat */
+type LiveKey = 'netRevenue' | 'netOrders' | 'netUnits' | 'customers';
+const LIVE_CARDS: Array<{ key: LiveKey; label: string; icon: typeof ShoppingCart; money?: boolean; href?: string; link?: string }> = [
+  { key: 'netRevenue', label: 'Net Ciro', icon: Wallet, money: true },
+  { key: 'netOrders', label: 'Net Sipariş Adedi', icon: ShoppingCart, href: '/orders', link: 'Siparişleri gör' },
+  { key: 'netUnits', label: 'Net Satış Adedi', icon: Package },
+  { key: 'customers', label: 'Müşteri Adedi', icon: Users },
+];
+
+/** Genel Performansım (Trendyol "Canlı Performansım" gibi): kutuya dokununca grafik o metriği bugün/dün saat saat gösterir */
 function LivePerformance({ live }: { live: Report['live'] }) {
+  const [metric, setMetric] = useState<LiveKey>('netRevenue');
   const hour = Number(new Date(Date.now() + 3 * 3600_000).toISOString().slice(11, 13));
-  const chart = live.hourlyToday.map((v, h) => ({ label: `${String(h).padStart(2, '0')}:00`, today: h <= hour ? v : null, yesterday: live.hourlyYesterday[h] }));
+  const val = (k: LiveKey, day: 'today' | 'yesterday') => (k === 'customers' ? live.customers?.[day] ?? 0 : Number(live[day][k]));
+  const series = live.hourly?.[metric] ?? { today: live.hourlyToday, yesterday: live.hourlyYesterday };
+  const card = LIVE_CARDS.find((c) => c.key === metric)!;
+  const fmt = (v: number) => (card.money ? tl(v) : v.toLocaleString('tr-TR'));
+  const chart = series.today.map((v, h) => ({ label: `${String(h).padStart(2, '0')}:00`, today: h <= hour ? v : null, yesterday: series.yesterday[h] }));
   return (
     <Card className="lg:col-span-2 p-4 sm:p-5">
-      <h2 className="font-semibold text-slate-900 mb-3">Genel Performansım</h2>
-      <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-5">
-        <div className="min-w-0">
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <h2 className="font-semibold text-slate-900">Genel Performansım</h2>
+        <span className="text-[11px] text-slate-400">Bugün, düne göre</span>
+      </div>
+      <div className="grid grid-cols-1 xl:grid-cols-[1fr_300px] gap-5">
+        <div className="min-w-0 order-2 xl:order-1">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <div className="text-xs text-slate-500">Bugünkü net ciro</div>
-              <div className="flex items-center gap-2"><span className="text-2xl font-bold tabular-nums">{tl(live.today.netRevenue)}</span><Change value={live.changes.netRevenue} /></div>
+              <div className="text-xs text-slate-500">Bugünkü {card.label.toLocaleLowerCase('tr')}</div>
+              <div className="flex items-center gap-2"><span className="text-3xl font-bold tabular-nums">{fmt(val(metric, 'today'))}</span><Change value={live.changes[metric]} /></div>
             </div>
-            <div className="text-right">
-              <div className="text-xs text-slate-500">Dünkü net ciro</div>
-              <div className="text-lg font-semibold tabular-nums text-slate-600">{tl(live.yesterday.netRevenue)}</div>
-            </div>
+            <div className="text-sm rounded-lg bg-slate-50 px-3 py-1.5">Dün: <b className="tabular-nums">{fmt(val(metric, 'yesterday'))}</b></div>
           </div>
-          <div className="h-44 mt-2">
+          <div className="h-48 mt-2">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={chart} margin={{ left: 0, right: 4, top: 6 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                <XAxis dataKey="label" tick={{ fontSize: 10 }} interval={5} />
-                <YAxis tick={{ fontSize: 10 }} width={44} tickFormatter={(v: number) => new Intl.NumberFormat('tr-TR', { notation: 'compact' }).format(v)} />
-                <Tooltip formatter={(v: number, n: string) => [tl2(v), n === 'today' ? 'Bugün' : 'Dün']} />
-                <Area type="monotone" dataKey="yesterday" stroke="#94a3b8" fill="#f1f5f9" strokeWidth={1.5} />
-                <Area type="monotone" dataKey="today" stroke="#E07A3F" fill="#fdebdc" strokeWidth={2.5} connectNulls />
+                <XAxis dataKey="label" tick={{ fontSize: 10 }} interval={2} />
+                <YAxis tick={{ fontSize: 10 }} width={44} allowDecimals={!!card.money} tickFormatter={(v: number) => new Intl.NumberFormat('tr-TR', { notation: 'compact' }).format(v)} />
+                <Tooltip formatter={(v: number, n: string) => [fmt(v), n === 'today' ? 'Bugün' : 'Dün']} />
+                <Area type="monotone" dataKey="yesterday" stroke="#94a3b8" fill="#f1f5f9" strokeWidth={1.5} isAnimationActive={false} />
+                <Area type="monotone" dataKey="today" stroke="#E07A3F" fill="#fdebdc" strokeWidth={2.5} connectNulls isAnimationActive={false} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
           <div className="flex gap-4 text-[11px] text-slate-500"><span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#E07A3F]" />Bugün (birikimli)</span><span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-slate-400" />Dün</span></div>
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-1 gap-4 md:w-44 md:border-l md:border-slate-100 md:pl-5">
-          <Stat icon={<ShoppingCart className="w-4 h-4" />} label="Net sipariş adedi" value={live.today.netOrders} change={live.changes.netOrders} href="/orders" link="Siparişleri gör" />
-          <Stat icon={<Package className="w-4 h-4" />} label="Net satış adedi" value={live.today.netUnits} change={live.changes.netUnits} />
+        <div className="grid grid-cols-2 gap-2 order-1 xl:order-2 content-start">
+          {LIVE_CARDS.map((c) => {
+            const on = metric === c.key;
+            const v = val(c.key, 'today');
+            return (
+              <button key={c.key} onClick={() => setMetric(c.key)} aria-pressed={on}
+                className={cx('text-left rounded-xl border p-3 transition-colors', on ? 'border-orange-300 bg-orange-50/70' : 'border-slate-200 hover:border-slate-300')}>
+                <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                  <span className={cx('w-3 h-3 rounded-full border-2 shrink-0', on ? 'border-orange-500 bg-white ring-2 ring-orange-200' : 'border-slate-300')} />
+                  <c.icon className="w-3.5 h-3.5 text-slate-400" />{c.label}
+                </div>
+                <div className="text-lg font-bold tabular-nums mt-1">{c.money ? tl(v) : v.toLocaleString('tr-TR')}</div>
+                <Change value={live.changes[c.key]} />
+              </button>
+            );
+          })}
+          <Link href="/orders" className="col-span-2 text-xs text-indigo-600 text-right">Siparişleri gör →</Link>
         </div>
       </div>
-      <p className="text-[11px] text-slate-400 mt-3">Görüntülenme ve satışa dönüş oranı pazaryerlerinin API&apos;sinde verilmediği için gösterilemiyor.</p>
+      <p className="text-[11px] text-slate-400 mt-3">Görüntülenme ve satışa dönüş oranı pazaryerlerinin API&apos;sinde verilmediği için gösterilemiyor. Müşteri adedi isimle sayılır.</p>
     </Card>
-  );
-}
-
-function Stat({ icon, label, value, change, href, link }: { icon: React.ReactNode; label: string; value: number; change: number | null | undefined; href?: string; link?: string }) {
-  return (
-    <div>
-      <div className="flex items-center gap-1.5 text-xs text-slate-500"><span className="text-slate-400">{icon}</span>{label}</div>
-      <div className="text-xl font-bold tabular-nums">{value.toLocaleString('tr-TR')}</div>
-      <Change value={change} />
-      {href && <Link href={href} className="block text-xs text-indigo-600 mt-0.5">{link} →</Link>}
-      <div className="text-[10px] text-slate-400">düne göre</div>
-    </div>
   );
 }
 
