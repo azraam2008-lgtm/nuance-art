@@ -1,7 +1,7 @@
 import { handle, HttpError, istanbulDate } from '@/lib/api';
 import { db, must } from '@/lib/supabase/server';
 import { isMarketplace } from '@/lib/marketplaces/meta';
-import { carrierDist, cityDist, dayHourMatrix, itemCountDist, monthOf, opsMetrics, SLOTS, WEEKDAYS, type DistOrder } from '@/lib/reports/distribution';
+import { amountDist, carrierDist, cityDist, customerKey, customerSplit, dayHourMatrix, itemCountDist, monthOf, opsMetrics, orderAverages, SLOTS, WEEKDAYS, type DistOrder } from '@/lib/reports/distribution';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,7 +18,7 @@ async function load(from: string, to: string, marketplaces: string[]): Promise<D
   const out: DistOrder[] = [];
   for (let off = 0; off < 100_000; off += 1000) {
     let q = db().from('orders')
-      .select(`order_date, status, shipped_at, carrier,
+      .select(`order_date, status, shipped_at, carrier, total_amount, customer_name,
         c1:raw->shipmentAddress->>city, c2:raw->shippingAddress->>city, c3:raw->deliveryAddress->>city,
         d1:raw->shipmentAddress->>district, d2:raw->shippingAddress->>district, d3:raw->deliveryAddress->>town,
         history:raw->packageHistories, items:order_items(quantity), cost:order_costs(deadline, fast_eligible, fast_met)`)
@@ -52,7 +52,20 @@ export const GET = handle(async (req: Request) => {
   const months = [0, 1, 2, 3].map((i) => new Date(Date.UTC(y, m - 1 - i, 1)).toISOString().slice(0, 7));
   const opsFrom = [`${y}-01-01`, `${months[3]}-01`].sort()[0];
 
-  const [range, opsOrders] = await Promise.all([load(from, to, marketplaces), load(opsFrom, today, marketplaces)]);
+  const len = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
+  const prevTo = shift(from, -1);
+  const [range, opsOrders, prev] = await Promise.all([load(from, to, marketplaces), load(opsFrom, today, marketplaces), load(shift(prevTo, -(len - 1)), prevTo, marketplaces)]);
+
+  // Yeni / mevcut müşteri: aralıktan önce siparişi olan isimler (100'lük parçalarla)
+  const names = [...new Set(range.map((o) => o.customer_name).filter(Boolean) as string[])];
+  const before = new Set<string>();
+  for (let i = 0; i < names.length && i < 3000; i += 100) {
+    const rows = must(await db().from('orders').select('customer_name').in('customer_name', names.slice(i, i + 100)).lt('order_date', `${from}T00:00:00+03:00`).limit(1000)) as Array<{ customer_name: string }>;
+    for (const r of rows) before.add(customerKey(r.customer_name));
+  }
+  const avg = orderAverages(range);
+  const prevAvg = orderAverages(prev);
+  const ch = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 10000) / 10000 : null);
   const yearOrders = opsOrders.filter((o) => monthOf(o.order_date).startsWith(String(y)));
 
   return {
@@ -60,6 +73,9 @@ export const GET = handle(async (req: Request) => {
     orders: range.filter((o) => o.status !== 'cancelled' && o.status !== 'returned').length,
     dayHour: { weekdays: WEEKDAYS, slots: SLOTS, matrix: dayHourMatrix(range) },
     itemCounts: itemCountDist(range),
+    averages: { ...avg, avgAmountChange: ch(avg.avgAmount, prevAvg.avgAmount), avgUnitsChange: ch(avg.avgUnits, prevAvg.avgUnits) },
+    amounts: amountDist(range),
+    customers: customerSplit(range, before),
     cities: cityDist(range),
     carriers: carrierDist(range),
     operations: {

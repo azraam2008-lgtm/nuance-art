@@ -5,7 +5,7 @@ import { ArrowDownRight, ArrowUpRight, Download, Minus, Package, ShoppingBag, Sh
 import { Area, AreaChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useLiveData } from '@/components/live';
 import TrendyolShortcuts from '@/components/TrendyolShortcuts';
-import { DistributionTab, OperationsTab } from '@/components/ReportDetails';
+import { DistributionTab, OperationsTab, ProductsTab } from '@/components/ReportDetails';
 import { useIsStaff } from '@/components/role';
 import { useConnectedMarketplaces, useMarketplaceShortName } from '@/components/useMarketplaces';
 import { Card, ErrorBox, PageLoader, ProductImage, cx, tl, tl2 } from '@/components/ui';
@@ -54,7 +54,7 @@ export default function ReportsPage() {
   const [custom, setCustom] = useState<[string, string] | null>(null);
   const [from, to] = useMemo(() => custom ?? preset(p), [p, custom]);
   const [selected, setSelected] = useState<MetricKey[]>(['netRevenue', 'netUnits']);
-  const [tab, setTab] = useState<'summary' | 'distribution' | 'operations'>('summary');
+  const [tab, setTab] = useState<'summary' | 'distribution' | 'products' | 'operations'>('summary');
   const q = new URLSearchParams({ from, to, ...(stores.length && { marketplace: stores.join(',') }) });
   const { data, error, loading, reload } = useLiveData<Report>(`/api/reports?${q}`);
   const defs = METRIC_DEFS.filter((m) => !(m.owner && staff));
@@ -98,12 +98,12 @@ export default function ReportsPage() {
       )}
 
       <div className="bg-white rounded-xl border border-slate-200 flex overflow-x-auto scroll-thin">
-        {([['summary', 'Özet'], ['distribution', 'Sipariş & Müşteri Dağılımı'], ['operations', 'Operasyon']] as const).map(([k, l]) => (
+        {([['summary', 'Özet'], ['distribution', 'Sipariş & Müşteri Dağılımı'], ['products', 'Ürün Bazlı Satış'], ['operations', 'Operasyon']] as const).map(([k, l]) => (
           <button key={k} onClick={() => setTab(k)} className={cx('px-4 py-3 text-sm whitespace-nowrap border-b-2 -mb-px', tab === k ? 'border-indigo-600 text-indigo-700 font-semibold' : 'border-transparent text-slate-600 hover:text-slate-900')}>{l}</button>
         ))}
       </div>
 
-      {tab === 'distribution' ? <DistributionTab stores={stores} /> : tab === 'operations' ? <OperationsTab stores={stores} /> :
+      {tab === 'distribution' ? <DistributionTab stores={stores} /> : tab === 'products' ? <ProductsTab stores={stores} /> : tab === 'operations' ? <OperationsTab stores={stores} /> :
       loading ? <PageLoader /> : error || !data ? <ErrorBox error={error ?? ''} onRetry={reload} /> : (
         <>
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
