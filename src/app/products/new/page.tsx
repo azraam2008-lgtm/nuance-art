@@ -1,8 +1,8 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, Image as ImageIcon, Info, Package, Rocket, Store, Wand2, Wallet } from 'lucide-react';
+import { AlertTriangle, Check, FileText, Image as ImageIcon, Info, List, Package, Rocket, Store, Wand2, Wallet } from 'lucide-react';
 import { api, useToast } from '@/components/live';
 import { Button, Card, Field, MarketplaceBadge, cx, inputClass, tl2 } from '@/components/ui';
 import ImageUploader from '@/components/ImageUploader';
@@ -27,13 +27,18 @@ interface Form {
   variants: VariantState;
 }
 const EMPTY: Form = { title: '', brand: '', category: '', barcode: '', sku: '', description: '', vatRate: '20', desi: '1', images: [], costPrice: '', costVatRate: '20', packagingCost: '0', price: '', listPrice: '', stock: '', lowStockThreshold: '5', variants: EMPTY_VARIANTS };
-const STEPS = [
-  { key: 'info', label: 'Ürün bilgileri', icon: Package },
-  { key: 'photos', label: 'Fotoğraflar', icon: ImageIcon },
-  { key: 'price', label: 'Fiyat & stok', icon: Wallet },
-  { key: 'mps', label: 'Pazaryerleri', icon: Store },
-  { key: 'review', label: 'Kontrol & yayınla', icon: Rocket },
+/** Sayfa bölümleri (Trendyol "Tekil Ürün Oluştur" düzeni: tek sayfa, solda bölüm listesi) */
+const SECTIONS = [
+  { key: 'info', label: 'Ürün Bilgileri', icon: Package, hint: 'Ad, marka, barkod, seçenekler' },
+  { key: 'photos', label: 'Fotoğraflar', icon: ImageIcon, hint: 'İlk fotoğraf kapak olur' },
+  { key: 'desc', label: 'Ürün Açıklaması', icon: FileText, hint: 'Tüm pazaryerlerine aynı açıklama' },
+  { key: 'price', label: 'Satış ve Varyant Bilgileri', icon: Wallet, hint: 'Fiyat, maliyet, stok' },
+  { key: 'mps', label: 'Pazaryerleri', icon: Store, hint: 'Kategori, marka, kargo' },
+  { key: 'review', label: 'Kontrol', icon: Rocket, hint: 'Özet ve kâr' },
 ] as const;
+type SectionKey = (typeof SECTIONS)[number]['key'];
+/** Açıklama şablonu: satıcının doldurması için başlıklar */
+const DESC_TEMPLATE = '• Malzeme: \n• Ölçü: \n• Renk: \n• Paket içeriği: \n• Kullanım: \n• Bakım: ';
 const DRAFT_KEY = 'nuance-art:new-product-draft';
 
 const n = (v: string) => (v.trim() === '' ? NaN : Number(v.replace(',', '.')));
@@ -69,7 +74,8 @@ function trendyolVariantAttrs(defs: AttrDef[], common: Record<number, AttrValue>
 export default function NewProductPage() {
   const router = useRouter();
   const toast = useToast();
-  const [step, setStep] = useState(0);
+  const [active, setActive] = useState<SectionKey>('info');
+  const descRef = useRef<HTMLTextAreaElement>(null);
   const [f, setF] = useState<Form>(EMPTY);
   const [creds, setCreds] = useState<Cred[] | null>(null);
   const [mps, setMps] = useState<Record<string, MpState>>({});
@@ -132,44 +138,67 @@ export default function NewProductPage() {
 
   // Adım doğrulamaları
   const problems = useMemo(() => {
-    const p: string[][] = [[], [], [], [], []];
-    if (f.title.trim().length < 5) p[0].push('Ürün adı en az 5 karakter olmalı.');
-    if (!f.brand.trim()) p[0].push('Marka girin.');
-    if (!f.category.trim()) p[0].push('Kategori girin.');
-    if (!hasVariants && !/^[0-9A-Za-z-]{4,64}$/.test(f.barcode.trim())) p[0].push('Barkod girin (en az 4 karakter, boşluksuz).');
-    if (hasVariants && f.variants.rows.length < 2) p[0].push('Seçenekler: seçenek adını ve en az iki değer yazın (ör. Renk: Kırmızı, Mavi).');
-    if (!f.sku.trim()) p[0].push('Stok kodu (SKU) girin.');
-    if (f.description.trim().length < 30) p[0].push('Açıklama en az 30 karakter olmalı — pazaryerleri kısa açıklamalı ürünleri reddedebilir.');
-    if (!(n(f.desi) > 0)) p[0].push('Desi değeri girin.');
-    if (!f.images.length) p[1].push('En az bir fotoğraf ekleyin.');
-    if (!(n(f.price) > 0)) p[2].push('Satış fiyatı girin.');
-    if (!(n(f.costPrice) >= 0)) p[2].push('Ürün maliyetini girin (kâr hesabı için).');
-    if (!hasVariants && (!(n(f.stock) >= 0) || !Number.isInteger(n(f.stock)))) p[2].push('Başlangıç stoğunu tam sayı olarak girin.');
-    p[2].push(...variantProblems(f.variants));
-    if (f.listPrice && n(f.listPrice) < n(f.price)) p[2].push('Liste (üstü çizili) fiyat satış fiyatından düşük olamaz.');
+    const p: Record<SectionKey, string[]> = { info: [], photos: [], desc: [], price: [], mps: [], review: [] };
+    if (f.title.trim().length < 5) p.info.push('Ürün adı en az 5 karakter olmalı.');
+    if (!f.brand.trim()) p.info.push('Marka girin.');
+    if (!f.category.trim()) p.info.push('Kategori girin.');
+    if (!hasVariants && !/^[0-9A-Za-z-]{4,64}$/.test(f.barcode.trim())) p.info.push('Barkod girin (en az 4 karakter, boşluksuz).');
+    if (hasVariants && f.variants.rows.length < 2) p.info.push('Seçenekler: seçenek adını ve en az iki değer yazın (ör. Renk: Kırmızı, Mavi).');
+    if (!f.sku.trim()) p.info.push('Stok kodu (SKU) girin.');
+    if (f.description.trim().length < 30) p.desc.push('Açıklama en az 30 karakter olmalı — pazaryerleri kısa açıklamalı ürünleri reddedebilir.');
+    if (!(n(f.desi) > 0)) p.price.push('Desi değeri girin.');
+    if (!f.images.length) p.photos.push('En az bir fotoğraf ekleyin.');
+    if (!(n(f.price) > 0)) p.price.push('Satış fiyatı girin.');
+    if (!(n(f.costPrice) >= 0)) p.price.push('Ürün maliyetini girin (kâr hesabı için).');
+    if (!hasVariants && (!(n(f.stock) >= 0) || !Number.isInteger(n(f.stock)))) p.price.push('Başlangıç stoğunu tam sayı olarak girin.');
+    p.price.push(...variantProblems(f.variants));
+    if (f.listPrice && n(f.listPrice) < n(f.price)) p.price.push('Liste (üstü çizili) fiyat satış fiyatından düşük olamaz.');
     for (const mp of selected) {
       const s = mps[mp];
       const label = MARKETPLACE_META[mp].label;
       if (baseOf(mp) === 'trendyol') {
-        if (!s.category) p[3].push(`${label}: kategori seçin.`);
-        if (!s.brand) p[3].push(`${label}: marka seçin (Trendyol'da kayıtlı marka).`);
+        if (!s.category) p.mps.push(`${label}: kategori seçin.`);
+        if (!s.brand) p.mps.push(`${label}: marka seçin (Trendyol'da kayıtlı marka).`);
         const missing = s.attrDefs.filter((d) => d.required && !s.attrs[d.id]?.valueId && !s.attrs[d.id]?.custom?.trim() && !(hasVariants && variantDefCovered(d, f.variants)));
-        if (missing.length) p[3].push(`${label}: zorunlu özellikler eksik — ${missing.map((d) => d.name).join(', ')}.`);
+        if (missing.length) p.mps.push(`${label}: zorunlu özellikler eksik — ${missing.map((d) => d.name).join(', ')}.`);
       } else if (['hepsiburada', 'n11', 'ciceksepeti', 'pazarama', 'idefix'].includes(baseOf(mp)) && !s.categoryId.trim()) {
-        p[3].push(`${label}: kategori seçin.`);
+        p.mps.push(`${label}: kategori seçin.`);
       }
-      if ((baseOf(mp) === 'pazarama' || baseOf(mp) === 'idefix') && !s.brandId.trim()) p[3].push(`${label}: marka seçin.`);
-      if (s.price && !(n(s.price) > 0)) p[3].push(`${label}: özel fiyat geçersiz.`);
+      if ((baseOf(mp) === 'pazarama' || baseOf(mp) === 'idefix') && !s.brandId.trim()) p.mps.push(`${label}: marka seçin.`);
+      if (s.price && !(n(s.price) > 0)) p.mps.push(`${label}: özel fiyat geçersiz.`);
     }
     return p;
   }, [f, mps, selected]);
 
-  const canGo = (i: number) => problems.slice(0, i).every((x) => x.length === 0);
+  const allProblems = SECTIONS.flatMap((x) => problems[x.key].map((m) => ({ section: x.key, message: m })));
+  const go = (k: SectionKey) => document.getElementById(`sec-${k}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  // Hangi bölümdeyiz (sol listede vurgulanır)
+  useEffect(() => {
+    const els = SECTIONS.map((x) => document.getElementById(`sec-${x.key}`)).filter(Boolean) as HTMLElement[];
+    if (!els.length || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((entries) => {
+      const vis = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
+      if (vis) setActive(vis.target.id.replace('sec-', '') as SectionKey);
+    }, { rootMargin: '-80px 0px -60% 0px' });
+    els.forEach((e) => io.observe(e));
+    return () => io.disconnect();
+  }, [done]);
+
+  /** Açıklamaya imleç konumunda metin ekler (madde işareti, şablon) */
+  function insertDesc(text: string) {
+    const el = descRef.current;
+    const cur = f.description;
+    const at = el ? el.selectionStart : cur.length;
+    const prefix = at > 0 && cur[at - 1] !== '\n' && text.startsWith('•') ? '\n' : '';
+    set('description', cur.slice(0, at) + prefix + text + cur.slice(at));
+    setTimeout(() => { el?.focus(); const pos = at + prefix.length + text.length; el?.setSelectionRange(pos, pos); }, 0);
+  }
 
   async function submit() {
     // Zararına satış koruması: seçili pazaryerlerinden biri bu fiyatla zarar ediyorsa onay iste
     const losing = (quotes.data ?? []).filter((q) => selected.includes(q.marketplace as MarketplaceName) && q.netProfit < 0);
-    if (losing.length && !window.confirm(`Dikkat: ${losing.map((q) => `${MARKETPLACE_META[q.marketplace as MarketplaceName].label} (${tl2(q.netProfit)})`).join(', ')} bu fiyatla ZARAR ediyor.\n\nYine de yayınlamak istiyor musunuz? (Vazgeçip 4. adımda o pazaryerine özel fiyat girebilirsiniz.)`)) return;
+    if (losing.length && !window.confirm(`Dikkat: ${losing.map((q) => `${MARKETPLACE_META[q.marketplace as MarketplaceName].label} (${tl2(q.netProfit)})`).join(', ')} bu fiyatla ZARAR ediyor.\n\nYine de yayınlamak istiyor musunuz? (Vazgeçip Pazaryerleri bölümünde o pazaryerine özel fiyat girebilirsiniz.)`)) return;
     setSaving(true);
     try {
       const marketplaceAttributes: Record<string, Record<string, unknown>> = {};
@@ -231,7 +260,7 @@ export default function NewProductPage() {
           <p className="text-xs text-slate-500 mt-3">Onay bekleyen (pending) ilanlar arka planda düzenli kontrol edilir; onaylanınca durum otomatik &quot;Aktif&quot; olur.</p>
           <div className="flex gap-2 mt-5">
             <Button onClick={() => router.push(`/products/${done.id}`)}>Ürün detayına git</Button>
-            <Button variant="secondary" onClick={() => { setDone(null); setF(EMPTY); setStep(0); }}>Yeni ürün ekle</Button>
+            <Button variant="secondary" onClick={() => { setDone(null); setF(EMPTY); window.scrollTo({ top: 0 }); }}>Yeni ürün ekle</Button>
             <Link href="/products" className="ml-auto text-sm text-indigo-600 self-center">Yeni eklenen ürünler →</Link>
           </div>
         </Card>
@@ -240,37 +269,45 @@ export default function NewProductPage() {
   }
 
   return (
-    <div className="max-w-5xl mx-auto space-y-4">
-      {/* Adım göstergesi */}
-      <ol className="grid grid-cols-5 gap-2">
-        {STEPS.map((s, i) => {
-          const Icon = s.icon;
-          const ok = i < step && problems[i].length === 0;
-          return (
-            <li key={s.key}>
-              <button type="button" onClick={() => canGo(i) && setStep(i)} disabled={!canGo(i)}
-                className={cx('w-full flex items-center justify-center md:justify-start gap-2 rounded-xl border px-2 md:px-3 py-2 text-left text-sm transition',
-                  i === step ? 'border-indigo-500 bg-indigo-50 text-indigo-800' : ok ? 'border-emerald-200 bg-white text-slate-700' : 'border-slate-200 bg-white text-slate-500',
-                  !canGo(i) && 'opacity-50 cursor-not-allowed')}>
-                <span className={cx('w-6 h-6 rounded-full grid place-items-center text-xs shrink-0', i === step ? 'bg-indigo-600 text-white' : ok ? 'bg-emerald-500 text-white' : 'bg-slate-100')}>
-                  {ok ? <Check className="w-3.5 h-3.5" /> : <Icon className="w-3.5 h-3.5" />}
-                </span>
-                <span className="hidden md:inline truncate">{s.label}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-      <div className="md:hidden text-sm font-medium text-slate-700 -mt-1">Adım {step + 1} / {STEPS.length} — {STEPS[step].label}</div>
+    <div className="max-w-6xl mx-auto pb-28">
+      <div className="flex flex-wrap items-end justify-between gap-2 mb-4">
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900">Tekil Ürün Oluştur</h1>
+          <p className="text-sm text-slate-500">Bilgileri bir kez girin; seçtiğiniz tüm pazaryerlerine aynı anda gönderilir.</p>
+        </div>
+        <button type="button" className="text-xs text-slate-400 hover:text-rose-600" onClick={() => { if (confirm('Formdaki tüm bilgiler silinsin mi?')) { setF(EMPTY); window.scrollTo({ top: 0 }); } }}>Formu temizle</button>
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-5 items-start">
+        {/* Sol: bölüm listesi (Trendyol düzeni) */}
+        <nav className="hidden lg:block sticky top-20">
+          <Card className="p-4">
+            <ol>
+              {SECTIONS.map((x, i) => {
+                const okSec = x.key !== 'review' && problems[x.key].length === 0;
+                const on = active === x.key;
+                return (
+                  <li key={x.key} className="relative pl-5 pb-5 last:pb-0">
+                    {i < SECTIONS.length - 1 && <span className="absolute left-[5px] top-4 bottom-0 w-px bg-slate-200" />}
+                    <span className={cx('absolute left-0 top-1 w-[11px] h-[11px] rounded-full border-2', on ? 'bg-white border-indigo-600 ring-4 ring-indigo-100' : okSec ? 'bg-emerald-500 border-emerald-500' : 'bg-white border-slate-300')} />
+                    <button type="button" onClick={() => go(x.key)} className={cx('text-left text-sm leading-tight', on ? 'text-indigo-700 font-semibold' : 'text-slate-700 hover:text-slate-900')}>
+                      {x.label}
+                      <span className={cx('block text-[11px] font-normal mt-0.5', okSec ? 'text-emerald-600' : 'text-slate-400')}>{x.key === 'review' ? x.hint : okSec ? 'Tamam' : `${problems[x.key].length} eksik`}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </Card>
+        </nav>
 
-      <Card className="p-4 sm:p-5">
-        {step === 0 && (
+        <div className="space-y-4 min-w-0">
+          <Section k="info" problems={problems.info}>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="md:col-span-2"><Field label="Ürün adı *" hint={`${f.title.length}/100 — Trendyol başlığı 100 karakterle sınırlar. Marka + ürün + öne çıkan özellik yazın.`}>
               <input className={inputClass} maxLength={150} value={f.title} onChange={(e) => set('title', e.target.value)} placeholder="Örn. El Yapımı Saten Kurdele Toka 3'lü Set - Pudra" />
             </Field></div>
             <Field label="Marka *"><input className={inputClass} value={f.brand} onChange={(e) => set('brand', e.target.value)} placeholder="Markanızın adı" /></Field>
-            <Field label="Kategori (iç kullanım) *" hint="Panelde gruplama için. Pazaryeri kategorisini 4. adımda seçeceksiniz."><input className={inputClass} value={f.category} onChange={(e) => set('category', e.target.value)} placeholder="Saç Aksesuarı" /></Field>
+            <Field label="Kategori (iç kullanım) *" hint="Panelde gruplama için. Pazaryeri kategorisini Pazaryerleri bölümünde seçeceksiniz."><input className={inputClass} value={f.category} onChange={(e) => set('category', e.target.value)} placeholder="Saç Aksesuarı" /></Field>
             {!hasVariants && (
               <Field label="Barkod *" hint="Ürünün üzerindeki barkod. Yoksa 'Oluştur' ile iç barkod üretebilirsiniz.">
                 <div className="flex gap-2"><input className={inputClass} value={f.barcode} onChange={(e) => set('barcode', e.target.value.replace(/\s/g, ''))} />
@@ -282,26 +319,35 @@ export default function NewProductPage() {
                 <Button variant="secondary" onClick={() => set('sku', makeSku(f.title))}><Wand2 className="w-4 h-4" />Oluştur</Button></div>
             </Field>
             <div className="md:col-span-2"><VariantOptionsEditor value={f.variants} onChange={setVariants} baseSku={f.sku} /></div>
-            <div className="md:col-span-2"><Field label="Ürün açıklaması *" hint={`${f.description.length} karakter. Malzeme, ölçü, kullanım ve bakım bilgilerini yazın. Satır sonları korunur. Tüm pazaryerlerine aynı açıklama gider.`}>
-              <textarea className={`${inputClass} min-h-[180px]`} value={f.description} onChange={(e) => set('description', e.target.value)} placeholder={'• Malzeme: %100 saten\n• Ölçü: 8 cm\n• Paket içeriği: 3 adet\n• Bakım: Elde yıkayınız'} />
-            </Field></div>
+
+          </div>
+          </Section>
+          <Section k="photos" problems={problems.photos}>
+            <ImageUploader images={f.images} onChange={(v) => set('images', v)} />
+          </Section>
+          <Section k="desc" problems={problems.desc}>
+            <div className="flex flex-wrap items-center gap-1.5 rounded-t-lg border border-b-0 border-slate-300 bg-slate-50 px-2 py-1.5">
+              <button type="button" onClick={() => insertDesc('• ')} className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-700 hover:bg-white"><List className="w-3.5 h-3.5" /> Madde ekle</button>
+              <button type="button" onClick={() => insertDesc(DESC_TEMPLATE)} className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs text-slate-700 hover:bg-white"><Wand2 className="w-3.5 h-3.5" /> Şablon ekle</button>
+              <span className="ml-auto text-[11px] text-slate-400">{f.description.length} karakter</span>
+            </div>
+            <textarea ref={descRef} className={`${inputClass} rounded-t-none min-h-[220px]`} value={f.description} onChange={(e) => set('description', e.target.value)}
+              placeholder={'Açık ve ayrıntılı bir açıklama satışları artırır, iade riskini azaltır.\n\n• Malzeme: %100 pamuk\n• Ölçü: 50 x 50 cm\n• Paket içeriği: 1 adet\n• Bakım: 30 derecede yıkayınız'} />
+            <p className="text-xs text-slate-500 mt-1.5">Malzeme, ölçü, kullanım ve bakım bilgilerini yazın. Satır sonları korunur; tüm pazaryerlerine aynı açıklama gider.</p>
+          </Section>
+          <Section k="price" problems={problems.price}>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <Field label="KDV oranı (satış)">
               <select className={inputClass} value={f.vatRate} onChange={(e) => set('vatRate', e.target.value)}>{['20', '10', '1', '0'].map((v) => <option key={v} value={v}>%{v}</option>)}</select>
             </Field>
             <Field label="Desi *" hint="Paketli (en × boy × yükseklik cm) ÷ 3000. Kargo ücreti buna göre hesaplanır.">
               <input className={inputClass} inputMode="decimal" value={f.desi} onChange={(e) => set('desi', e.target.value)} />
             </Field>
-          </div>
-        )}
-
-        {step === 1 && <ImageUploader images={f.images} onChange={(v) => set('images', v)} />}
-
-        {step === 2 && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div />
             <Field label="Ürün maliyeti (KDV hariç) *" hint="Birim alış / üretim maliyeti."><input className={inputClass} inputMode="decimal" value={f.costPrice} onChange={(e) => set('costPrice', e.target.value)} /></Field>
             <Field label="Maliyet KDV oranı"><select className={inputClass} value={f.costVatRate} onChange={(e) => set('costVatRate', e.target.value)}>{['20', '10', '1', '0'].map((v) => <option key={v} value={v}>%{v}</option>)}</select></Field>
             <Field label="Ambalaj maliyeti (KDV hariç)"><input className={inputClass} inputMode="decimal" value={f.packagingCost} onChange={(e) => set('packagingCost', e.target.value)} /></Field>
-            <Field label="Satış fiyatı (KDV dahil) *" hint="Tüm pazaryerlerinde varsayılan fiyat; 4. adımda pazaryerine özel değiştirebilirsiniz."><input className={inputClass} inputMode="decimal" value={f.price} onChange={(e) => set('price', e.target.value)} /></Field>
+            <Field label="Satış fiyatı (KDV dahil) *" hint="Tüm pazaryerlerinde varsayılan fiyat; Pazaryerleri bölümünde pazaryerine özel değiştirebilirsiniz."><input className={inputClass} inputMode="decimal" value={f.price} onChange={(e) => set('price', e.target.value)} /></Field>
             <Field label="Liste fiyatı (üstü çizili)" hint="Boş bırakılırsa satış fiyatı."><input className={inputClass} inputMode="decimal" value={f.listPrice} onChange={(e) => set('listPrice', e.target.value)} /></Field>
             <div />
             {!hasVariants && <Field label="Başlangıç stoğu *" hint="Ortak stok havuzu: tüm pazaryerlerine aynı stok gönderilir, satış olunca hepsinde düşer."><input className={inputClass} inputMode="numeric" value={f.stock} onChange={(e) => set('stock', e.target.value)} /></Field>}
@@ -314,9 +360,8 @@ export default function NewProductPage() {
               </div>
             )}
           </div>
-        )}
-
-        {step === 3 && (
+          </Section>
+          <Section k="mps" problems={problems.mps}>
           <div className="space-y-4">
             {creds === null ? <div className="text-sm text-slate-500">Yükleniyor…</div> : creds.length === 0 ? (
               <div className="text-sm text-amber-800 bg-amber-50 rounded-lg p-3 flex gap-2"><AlertTriangle className="w-4 h-4 mt-0.5" />Henüz bağlı pazaryeri yok. Ürün yalnızca stok havuzuna kaydedilir. <Link href="/settings" className="underline">API Bağlantıları</Link>&apos;ndan pazaryeri bağlayın.</div>
@@ -417,9 +462,8 @@ export default function NewProductPage() {
               </div>
             )}
           </div>
-        )}
-
-        {step === 4 && (
+          </Section>
+          <Section k="review" problems={problems.review}>
           <div className="grid grid-cols-1 md:grid-cols-[220px_1fr] gap-5">
             <div className="space-y-2">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -450,28 +494,53 @@ export default function NewProductPage() {
                 {!selected.length && <p className="text-slate-500">Pazaryeri seçilmedi — ürün yalnızca stok havuzuna kaydedilecek.</p>}
               </div>
               {quotes.data?.some((q) => mps[q.marketplace]?.publish && q.netProfit < 0) && (
-                <div className="text-amber-800 bg-amber-50 rounded-lg p-2 flex gap-2"><AlertTriangle className="w-4 h-4 mt-0.5" />Bazı pazaryerlerinde bu fiyatla zarar ediyorsunuz. Fiyatı 4. adımda pazaryerine özel yükseltebilirsiniz.</div>
+                <div className="text-amber-800 bg-amber-50 rounded-lg p-2 flex gap-2"><AlertTriangle className="w-4 h-4 mt-0.5" />Bazı pazaryerlerinde bu fiyatla zarar ediyorsunuz. Fiyatı Pazaryerleri bölümünde pazaryerine özel yükseltebilirsiniz.</div>
               )}
             </div>
           </div>
-        )}
+          </Section>
+        </div>
+      </div>
 
-        {problems[step].length > 0 && (step < 4) && (
-          <ul className="mt-4 text-xs text-amber-800 bg-amber-50 rounded-lg p-3 space-y-0.5">{problems[step].map((p) => <li key={p}>• {p}</li>)}</ul>
-        )}
-      </Card>
-
-      <div className="flex items-center gap-2">
-        <Button variant="secondary" disabled={step === 0} onClick={() => setStep((s) => s - 1)}><ChevronLeft className="w-4 h-4" />Geri</Button>
-        <button type="button" className="text-xs text-slate-400 hover:text-rose-600 ml-2" onClick={() => { if (confirm('Formdaki tüm bilgiler silinsin mi?')) { setF(EMPTY); setStep(0); } }}>Formu temizle</button>
-        <div className="ml-auto">
-          {step < 4 ? (
-            <Button disabled={problems[step].length > 0} onClick={() => setStep((s) => s + 1)}>Devam<ChevronRight className="w-4 h-4" /></Button>
-          ) : (
-            <Button loading={saving} disabled={!canGo(4)} onClick={submit}><Rocket className="w-4 h-4" />{selected.length ? `Kaydet ve ${selected.length} pazaryerinde yayınla` : 'Kaydet'}</Button>
-          )}
+      {/* Alt çubuk: eksikler ve yayınla (Trendyol "Ürünü Onaya Gönder") */}
+      <div className="fixed bottom-14 lg:bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 py-3 flex items-center gap-3">
+          {allProblems.length ? (
+            <button type="button" onClick={() => go(allProblems[0].section)} className="text-left text-xs sm:text-sm text-amber-800 min-w-0">
+              <span className="font-semibold">{allProblems.length} eksik bilgi</span>
+              <span className="hidden md:inline text-amber-700"> — {allProblems[0].message}</span>
+              <span className="block sm:inline sm:ml-1 underline">Göster</span>
+            </button>
+          ) : <span className="text-sm text-emerald-700 inline-flex items-center gap-1.5"><Check className="w-4 h-4" /> Tüm bilgiler tamam</span>}
+          <div className="ml-auto shrink-0">
+            <Button loading={saving} disabled={allProblems.length > 0} onClick={submit}><Rocket className="w-4 h-4" />{selected.length ? `Kaydet ve ${selected.length} pazaryerinde yayınla` : 'Kaydet'}</Button>
+          </div>
         </div>
       </div>
     </div>
+  );
+}
+
+/** Bölüm kartı: başlık, açıklama, o bölümün eksikleri */
+function Section({ k, problems, children }: { k: SectionKey; problems: string[]; children: React.ReactNode }) {
+  const meta = SECTIONS.find((x) => x.key === k)!;
+  const Icon = meta.icon;
+  return (
+    <section id={`sec-${k}`} className="scroll-mt-24">
+      <Card className="p-4 sm:p-6">
+        <div className="flex items-start gap-3 mb-4">
+          <span className="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 grid place-items-center shrink-0"><Icon className="w-4 h-4" /></span>
+          <div className="min-w-0">
+            <h2 className="font-semibold text-slate-900">{meta.label}</h2>
+            <p className="text-xs text-slate-500">{meta.hint}</p>
+          </div>
+          {problems.length === 0 && k !== 'review' && <span className="ml-auto text-xs text-emerald-600 inline-flex items-center gap-1"><Check className="w-3.5 h-3.5" />Tamam</span>}
+        </div>
+        {children}
+        {problems.length > 0 && (
+          <ul className="mt-4 text-xs text-amber-800 bg-amber-50 rounded-lg p-3 space-y-0.5">{problems.map((p) => <li key={p}>• {p}</li>)}</ul>
+        )}
+      </Card>
+    </section>
   );
 }
