@@ -45,4 +45,14 @@ assert.equal(top[0].productId, 'a');
 assert.equal(top[0].units, 2, 'iptal edilen 5 adet sayılmaz');
 assert.equal(top.length, 2);
 
+import { hourlyCumulativeMetric, uniqueCustomers } from '../src/lib/reports/summary';
+const named = [
+  { ...o('2026-11-28T09:00:00Z', 'new', 300, [['a', 2]]), customer_name: 'Ayşe' },
+  { ...o('2026-11-28T10:00:00Z', 'shipped', 100, [['b', 1]]), customer_name: 'ayşe ' },
+  { ...o('2026-11-28T11:00:00Z', 'new', 50, [['b', 3]]), customer_name: 'Mehmet' },
+];
+assert.deepEqual([12, 13, 14].map((i) => hourlyCumulativeMetric(named, '2026-11-28', 'netOrders')[i]), [1, 2, 3]);
+assert.equal(hourlyCumulativeMetric(named, '2026-11-28', 'netUnits')[23], 6);
+assert.deepEqual([12, 13, 14].map((i) => hourlyCumulativeMetric(named, '2026-11-28', 'customers')[i]), [1, 1, 2], 'aynı müşteri bir kez sayılır');
+assert.equal(uniqueCustomers(named), 2);
 console.log('reports.test.ts: tüm kontroller geçti');

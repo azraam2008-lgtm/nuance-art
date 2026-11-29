@@ -3,6 +3,7 @@
 
 export interface ReportOrder {
   order_date: string;
+  customer_name?: string | null;
   status: string;
   total_amount: number;
   items: Array<{ product_id: string | null; product_title: string; quantity: number }>;
@@ -93,4 +94,31 @@ export function topProducts(orders: ReportOrder[], limit = 5): Array<{ productId
     }
   }
   return [...m.values()].sort((a, b) => b.units - a.units || b.revenue - a.revenue).slice(0, limit).map((x) => ({ ...x, revenue: r2(x.revenue) }));
+}
+
+export type LiveMetric = 'netRevenue' | 'netOrders' | 'netUnits' | 'customers';
+
+/** Saat saat birikimli değer (bugün/dün grafiği): ciro, sipariş, satış adedi veya tekil müşteri */
+export function hourlyCumulativeMetric(orders: ReportOrder[], day: string, metric: LiveMetric): number[] {
+  const h = Array(24).fill(0) as number[];
+  const seen = new Set<string>();
+  const list = orders.filter((o) => !CLOSED.has(o.status) && istanbulParts(o.order_date).day === day)
+    .sort((a, b) => a.order_date.localeCompare(b.order_date));
+  for (const o of list) {
+    const hour = istanbulParts(o.order_date).hour;
+    if (metric === 'netRevenue') h[hour] += Number(o.total_amount) || 0;
+    else if (metric === 'netOrders') h[hour] += 1;
+    else if (metric === 'netUnits') h[hour] += o.items.reduce((s, i) => s + (Number(i.quantity) || 0), 0);
+    else {
+      const k = (o.customer_name ?? '').toLocaleLowerCase('tr').trim();
+      if (k && !seen.has(k)) { seen.add(k); h[hour] += 1; }
+    }
+  }
+  for (let i = 1; i < 24; i++) h[i] += h[i - 1];
+  return h.map(r2);
+}
+
+/** Tekil müşteri sayısı (isimle; iptal/iade hariç) */
+export function uniqueCustomers(orders: ReportOrder[]): number {
+  return new Set(orders.filter((o) => !CLOSED.has(o.status)).map((o) => (o.customer_name ?? '').toLocaleLowerCase('tr').trim()).filter(Boolean)).size;
 }
