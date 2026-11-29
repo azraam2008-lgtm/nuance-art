@@ -66,7 +66,7 @@ function Labels() {
           <option value="label">Etiket yazıcı (10 × 15 cm)</option>
           <option value="a4">Normal yazıcı (A4, sayfa başına 1)</option>
         </select>
-        <button onClick={() => window.print()} className="ml-auto inline-flex items-center gap-2 rounded-lg bg-indigo-600 text-white px-4 py-2 text-sm font-medium"><Printer className="w-4 h-4" /> Yazdır</button>
+        <button onClick={() => { fetch('/api/orders/labels', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: data.labels.map((l) => l.id) }) }).catch(() => {}); window.print(); }} className="ml-auto inline-flex items-center gap-2 rounded-lg bg-indigo-600 text-white px-4 py-2 text-sm font-medium"><Printer className="w-4 h-4" /> Yazdır</button>
         {data.demo && <div className="w-full text-xs text-amber-700">Deneme mağazası: barkod ve adresler örnektir, kargoda kullanılamaz.</div>}
         {missing.length > 0 && (
           <div className="w-full text-xs text-rose-700 flex gap-1.5"><AlertTriangle className="w-4 h-4 shrink-0" />

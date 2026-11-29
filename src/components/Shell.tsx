@@ -3,7 +3,7 @@ import { RoleProvider, STAFF_HIDDEN, type Role } from '@/components/role';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { BarChart3, Boxes, ChevronDown, Lightbulb, ListChecks, Receipt, Calculator, LayoutDashboard, LogOut, Megaphone, Menu, Package, Plus, PlusCircle, Scale, Settings, ShoppingCart, TrendingUp, UserCog, X, Zap, Store, type LucideIcon } from 'lucide-react';
+import { MessageCircleQuestion, BarChart3, Boxes, ChevronDown, Lightbulb, ListChecks, Receipt, Calculator, LayoutDashboard, LogOut, Megaphone, Menu, Package, Plus, PlusCircle, Scale, Settings, ShoppingCart, TrendingUp, UserCog, X, Zap, Store, type LucideIcon } from 'lucide-react';
 import StoreSwitcher from './StoreSwitcher';
 import { accentVars } from '@/lib/theme';
 import { BASE_MARKETPLACES, MARKETPLACE_META, type MarketplaceName } from '@/lib/marketplaces/meta';
@@ -20,6 +20,7 @@ const GROUPS: NavGroup[] = [
     { href: '/products', label: 'Ürünlerim', icon: Package, hint: 'Tüm ürünler ve ilanlar' },
     { href: '/products/new', label: 'Yeni Ürün Ekle', icon: PlusCircle, exact: true, hint: 'Tüm pazaryerlerine tek seferde' },
     { href: '/stock', label: 'Stok', icon: Boxes, hint: 'Ortak stok havuzu' },
+    { href: '/questions', label: 'Müşteri Soruları', icon: MessageCircleQuestion, hint: 'Ürün sorularını cevaplayın' },
   ] },
   { label: 'Siparişler', icon: ShoppingCart, href: '/orders' },
   { label: 'Raporlar', icon: BarChart3, items: [

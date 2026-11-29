@@ -3,7 +3,7 @@ import type {
   InvoiceLinkUpdate,
   AttributeDef, BrandOption, CategoryOption,
   AdapterResult, MarketplaceAdapter, MarketplaceCredentials, NormalizedOrder,
-  OrderStatusUpdate, ProductPayload, RemoteProduct, StockUpdate,
+  OrderStatusUpdate, ProductPayload, RemoteProduct, StockUpdate, CustomerQuestion,
 } from '../types';
 import { basicAuth, chunk, dateWindows, errorMessage, notSupported, num, rec, recs, request, str, parseMarketDate } from '../http';
 
@@ -256,6 +256,39 @@ export class TrendyolAdapter implements MarketplaceAdapter {
    *  kendi kargonuzla gönderiyorsanız takip numarası bildirilir.
    */
   /** Fatura bağlantısı: POST /sellers/{sellerId}/seller-invoice-links (yol Gelişmiş ayarlardan değiştirilebilir) */
+  // ---------------------------------------------------------------- müşteri soruları (soru-cevap)
+  // Yol Ayarlar > Gelişmiş'ten değiştirilebilir (questionsPath). Gerçek hesapla doğrulanmalı.
+  async fetchQuestions(opts: { answered: boolean }): Promise<CustomerQuestion[]> {
+    const path = str(this.c.extra.questionsPath) || '/qna/sellers/{sellerId}/questions/filter';
+    const out: CustomerQuestion[] = [];
+    const since = Date.now() - 14 * 86_400_000; // Trendyol en fazla 2 haftalık aralık kabul ediyor
+    for (let page = 0; page < 5; page++) {
+      const q = new URLSearchParams({ status: opts.answered ? 'ANSWERED' : 'WAITING_FOR_ANSWER', page: String(page), size: '50', startDate: String(since), endDate: String(Date.now()), orderByField: 'CreatedDate', orderByDirection: 'DESC' });
+      const res = rec(await request(this.url(`${path}?${q}`), { headers: this.headers }));
+      for (const x of recs(res.content)) {
+        const ans = rec(x.answer);
+        out.push({
+          id: str(x.id), text: str(x.text), customerName: str(x.userName) || str(x.customerName) || 'Müşteri',
+          productTitle: str(x.productName), imageUrl: str(x.imageUrl) || null, productUrl: str(x.webUrl) || null,
+          createdAt: x.creationDate != null ? new Date(num(x.creationDate)).toISOString() : null,
+          answered: !!str(ans.text) || str(x.status) === 'ANSWERED', answer: str(ans.text) || null,
+        });
+      }
+      if (page + 1 >= num(res.totalPages, 1)) break;
+    }
+    return out;
+  }
+
+  async answerQuestion(id: string, text: string): Promise<AdapterResult> {
+    const path = (str(this.c.extra.answerPath) || '/qna/sellers/{sellerId}/questions/{id}/answers').replace('{id}', encodeURIComponent(id));
+    try {
+      await request(this.url(path), { method: 'POST', headers: this.headers, json: { text } });
+      return { ok: true, message: 'Cevap Trendyol\'a gönderildi.' };
+    } catch (e) {
+      return { ok: false, message: errorMessage(e) };
+    }
+  }
+
   async sendInvoiceLink(u: InvoiceLinkUpdate): Promise<AdapterResult> {
     const pkg = rec(u.raw);
     const pkgId = str(pkg.id) || u.externalOrderId.split('/')[1];

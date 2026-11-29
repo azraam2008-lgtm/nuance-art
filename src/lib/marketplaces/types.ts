@@ -120,6 +120,22 @@ export interface MarketplaceAdapter {
   updateOrderStatus?(u: OrderStatusUpdate): Promise<AdapterResult>;
   /** Kesilen faturanın bağlantısını pazaryerine bildirir (Trendyol). Olmayan pazaryerinde fatura numarası durum güncellemesiyle gider. */
   sendInvoiceLink?(u: InvoiceLinkUpdate): Promise<AdapterResult>;
+  /** İsteğe bağlı: müşterilerin ürün soruları (şimdilik Trendyol) */
+  fetchQuestions?(opts: { answered: boolean }): Promise<CustomerQuestion[]>;
+  answerQuestion?(id: string, text: string): Promise<AdapterResult>;
+}
+
+/** Müşteri sorusu (pazaryerinin soru-cevap bölümünden) */
+export interface CustomerQuestion {
+  id: string;
+  text: string;
+  customerName: string;
+  productTitle: string;
+  imageUrl: string | null;
+  productUrl: string | null;
+  createdAt: string | null;
+  answered: boolean;
+  answer: string | null;
 }
 
 export interface InvoiceLinkUpdate { externalOrderId: string; raw: unknown; invoiceNumber: string; invoiceLink: string; invoiceDate: string }

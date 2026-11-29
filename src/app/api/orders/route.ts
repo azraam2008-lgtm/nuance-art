@@ -54,6 +54,7 @@ export const GET = handle(async (req: Request) => {
   // Tedarik (kargoya teslim) süresi: late = geçti, today = bugün doluyor, ok = süresi var
   const deadline = sp.get('deadline') ?? (sp.get('late') === '1' ? 'late' : '');
   const invoiceMissing = sp.get('invoice') === 'missing';
+  const label = sp.get('label') ?? '';
   const sort: SortKey = (sp.get('sort') as SortKey) in SORTS ? (sp.get('sort') as SortKey) : 'date_desc';
   const page = Math.max(0, Number(sp.get('page') ?? 0));
   const pageSize = Math.min(200, Math.max(1, Number(sp.get('pageSize') ?? 50)));
@@ -64,17 +65,27 @@ export const GET = handle(async (req: Request) => {
   // Sayılar ana sorguyla aynı anda çalışır (sayfa daha hızlı açılır)
   const countsP = tabCounts(marketplaces);
   const mpCountsP = marketplaceCounts(countFor, tab?.statuses ?? []);
-  const lateP = Promise.resolve(db().from('orders').select('id, order_costs!inner(deadline)', { count: 'exact', head: true })
-    .in('status', OPEN_STATUSES).is('shipped_at', null).lt('order_costs.deadline', nowIso)).then((r) => r.count ?? 0);
+  // Üst şerit: geciken (yeni / işleme alınan) ve bugün kargolanması gereken
+  const waiting = (statuses: readonly string[]) => {
+    let q = db().from('orders').select('id, order_costs!inner(deadline)', { count: 'exact', head: true }).in('status', [...statuses]).is('shipped_at', null);
+    if (marketplaces.length) q = q.in('marketplace_name', marketplaces);
+    return q;
+  };
+  const stripP = Promise.all([
+    waiting(['new']).lt('order_costs.deadline', nowIso),
+    waiting(['approved', 'preparing', 'invoiced']).lt('order_costs.deadline', nowIso),
+    waiting(OPEN_STATUSES).gte('order_costs.deadline', nowIso).lte('order_costs.deadline', endOfToday),
+  ]).then(([a, b, c]) => ({ lateNew: a.count ?? 0, lateProcessing: b.count ?? 0, dueToday: c.count ?? 0 }));
+  const lateP = stripP.then((x) => x.lateNew + x.lateProcessing);
   const itemIds = product || barcode ? await orderIdsByItems({ product, barcode }) : null;
-  if (itemIds && !itemIds.length) return { orders: [], total: 0, page, pageSize, lateCount: await lateP, tabCounts: await countsP, marketplaceCounts: await mpCountsP };
+  if (itemIds && !itemIds.length) return { orders: [], total: 0, page, pageSize, lateCount: await lateP, strip: await stripP, tabCounts: await countsP, marketplaceCounts: await mpCountsP };
 
   const needCost = !!deadline || sort.startsWith('deadline');
   // Fatura tablosu henüz kurulmadıysa (schema.sql 9h çalıştırılmadı) siparişler yine de listelenir
-  const build = async (inv: boolean, sortCol: string) => {
+  const build = async ({ inv, sortCol, lbl }: { inv: boolean; sortCol: string; lbl: boolean }) => {
     let query = db()
       .from('orders')
-      .select(`id, external_order_id, marketplace_name, customer_name, total_amount, status, order_date, shipped_at, carrier, tracking_number, invoice_number, return_reason, t1:raw->>cargoTrackingNumber, t2:raw->>trackingNumber, t3:raw->>cargoCode, t4:raw->>trackingInfoCode, c1:raw->>cargoProviderName,
+      .select(`id, external_order_id, marketplace_name, customer_name, total_amount, status, order_date, shipped_at, carrier, tracking_number, invoice_number, return_reason, ${lbl ? 'label_printed_at, ' : ''}t1:raw->>cargoTrackingNumber, t2:raw->>trackingNumber, t3:raw->>cargoCode, t4:raw->>trackingInfoCode, c1:raw->>cargoProviderName,
         items:order_items(id, sku, product_title, quantity, unit_price, product:products(id, image_url, barcode, variant_attrs)),
         cost:order_costs${deadline ? '!inner' : ''}(net_profit, status, margin_on_revenue, same_day_eligible, same_day_met, fast_eligible, fast_met, deadline)${inv ? ', invoice:invoices(status, invoice_number, last_error)' : ''}`, { count: 'exact' })
       .order(sortCol, { ascending: SORTS[sort].asc, nullsFirst: false })
@@ -89,6 +100,9 @@ export const GET = handle(async (req: Request) => {
     if (deadline === 'late') query = query.in('status', OPEN_STATUSES).is('shipped_at', null).lt('cost.deadline', nowIso);
     if (deadline === 'today') query = query.in('status', OPEN_STATUSES).is('shipped_at', null).gte('cost.deadline', nowIso).lte('cost.deadline', endOfToday);
     if (deadline === 'ok') query = query.in('status', OPEN_STATUSES).is('shipped_at', null).gt('cost.deadline', endOfToday);
+    // Kargo etiketi: yazdırılmayanlar yalnızca kargoya verilmeyi bekleyenlerde anlamlı
+    if (lbl && label === 'unprinted') query = query.in('status', OPEN_STATUSES).is('shipped_at', null).is('label_printed_at', null);
+    if (lbl && label === 'printed') query = query.not('label_printed_at', 'is', null);
     if (invoiceMissing) query = query.in('status', ['approved', 'preparing', 'shipped', 'delivered']).is('invoice_number', null);
     if (customer) query = query.ilike('customer_name', `%${customer}%`);
     if (orderNo) query = query.ilike('external_order_id', `%${orderNo}%`);
@@ -105,11 +119,18 @@ export const GET = handle(async (req: Request) => {
     }
     return query;
   };
-  const sortCol = SORTS[sort].col;
-  let res = await build(true, sortCol);
-  if (res.error && /invoices/i.test(res.error.message)) res = await build(false, sortCol);
-  // Termine göre sıralama desteklenmezse tarihe göre sırala (sonuç yine de gelsin)
-  if (res.error && needCost && /order|cost/i.test(res.error.message)) res = await build(false, 'order_date');
+  // Veritabanında eksik parça varsa (fatura tablosu 9h, etiket sütunu 9j) siparişler yine de listelenir;
+  // termine göre sıralama desteklenmezse tarihe göre sıralanır
+  const opt = { inv: true, sortCol: SORTS[sort].col as string, lbl: true };
+  let res = await build(opt);
+  for (let i = 0; i < 3 && res.error; i++) {
+    const m = res.error.message;
+    if (/label_printed_at/.test(m) && opt.lbl) opt.lbl = false;
+    else if (/invoices/i.test(m) && opt.inv) opt.inv = false;
+    else if (needCost && /order|cost/i.test(m) && opt.sortCol !== 'order_date') opt.sortCol = 'order_date';
+    else break;
+    res = await build(opt);
+  }
   const { data, error, count } = res;
   if (error) throw new Error(error.message);
 
@@ -120,7 +141,7 @@ export const GET = handle(async (req: Request) => {
     return { ...o, order_number: orderNumber, package_no: packageNo ?? null, delivery_no: t1 || t2 || t3 || t4 || o.tracking_number || null, carrier: o.carrier || c1 || null };
   });
   await withProductImages(orders as unknown as Array<{ id: string }>);
-  return { orders, total: count ?? 0, page, pageSize, lateCount: await lateP, tabCounts: await countsP, marketplaceCounts: await mpCountsP };
+  return { orders, total: count ?? 0, page, pageSize, lateCount: await lateP, strip: await stripP, tabCounts: await countsP, marketplaceCounts: await mpCountsP, labelTracking: opt.lbl };
 });
 
 /** Sekmelerdeki sayılar (pazaryeri/mağaza filtresi uygulanır) */

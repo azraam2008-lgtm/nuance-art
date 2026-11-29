@@ -1,7 +1,7 @@
 import type { MarketplaceName } from '../meta';
 import { MARKETPLACE_META, ORDER_PREFIX } from '../meta';
 import type {
-  AdapterResult, MarketplaceAdapter, NormalizedOrder, OrderStatusUpdate, ProductPayload, RemoteProduct, StockUpdate,
+  AdapterResult, CustomerQuestion, MarketplaceAdapter, NormalizedOrder, OrderStatusUpdate, ProductPayload, RemoteProduct, StockUpdate,
 } from '../types';
 
 const wait = (min: number, max: number) => new Promise((r) => setTimeout(r, min + Math.random() * (max - min)));
@@ -15,6 +15,21 @@ const wait = (min: number, max: number) => new Promise((r) => setTimeout(r, min 
 export class DemoAdapter implements MarketplaceAdapter {
   readonly mode = 'demo' as const;
   constructor(readonly name: MarketplaceName) {}
+
+  /** Deneme mağazası: örnek müşteri soruları (yalnızca Trendyol'da, gerçek davranışa benzesin) */
+  async fetchQuestions(opts: { answered: boolean }): Promise<CustomerQuestion[]> {
+    if (!this.name.startsWith('trendyol') || opts.answered) return [];
+    const now = Date.now();
+    return [
+      { id: `${this.name}-q1`, text: 'Merhaba, bu ürünün kumaşı yıkanınca çeker mi?', customerName: 'A** Y**', productTitle: 'Örnek ürün — Kadife Kırlent Kılıfı 45x45', imageUrl: null, productUrl: null, createdAt: new Date(now - 3 * 3600_000).toISOString(), answered: false, answer: null },
+      { id: `${this.name}-q2`, text: 'Siparişim ne zaman kargoya verilir?', customerName: 'M** K**', productTitle: 'Örnek ürün — Waffle Pike', imageUrl: null, productUrl: null, createdAt: new Date(now - 26 * 3600_000).toISOString(), answered: false, answer: null },
+    ];
+  }
+
+  async answerQuestion(): Promise<AdapterResult> {
+    await wait(200, 500);
+    return { ok: true, message: 'Cevap gönderildi (deneme mağazası — gerçekte gönderilmedi).' };
+  }
 
   async testConnection(): Promise<AdapterResult> {
     await wait(300, 700);
