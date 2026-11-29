@@ -9,7 +9,7 @@ Bu dosya, projenin claude.ai sohbetinde yapılan işin özetidir. Yeni bir oturu
 
 ## Ne yapıyor
 Çok pazaryerli yönetim paneli:
-- **Yeni ürün sihirbazı** (`/products/new`, 5 adım): Fotoğraflar URL olarak değil dosya olarak yüklenir ve Supabase Storage `product-images` bucket'ına gider. Kullanıcının belirlediği sırayla tüm pazaryerlerine gönderilir; ilk fotoğraf kapak olur.
+- **Yeni ürün sayfası** (`/products/new`, 2026-11-29'dan beri Trendyol "Tekil Ürün Oluştur" düzeni: tek sayfa, solda yapışkan bölüm listesi (Ürün Bilgileri, Fotoğraflar, Ürün Açıklaması, Satış ve Varyant Bilgileri, Pazaryerleri, Kontrol; eksik sayısı ve kaydırmaya göre vurgu), her bölüm kartında kendi eksikleri, altta sabit çubuk (eksik sayısı → ilk eksiğe kaydırır, "Kaydet ve N pazaryerinde yayınla"). Açıklamada "Madde ekle" ve "Şablon ekle" (yapay zekâ yok). Doğrulamalar `problems[bölüm]`. Fotoğraflar URL olarak değil dosya olarak yüklenir ve Supabase Storage `product-images` bucket'ına gider. Kullanıcının belirlediği sırayla tüm pazaryerlerine gönderilir; ilk fotoğraf kapak olur.
 - **Canlı kâr hesabı:** Her pazaryeri için komisyon, platform bedeli, kargo (barem/desi), stopaj ve net kâr hesaplanır.
 - **Ortak stok havuzu:** Bir pazaryerinde satış olunca stok düşer ve yeni değer tüm aktif ilanlara gönderilir. SQL fonksiyonu `apply_order` bu işi atomik yapar; aynı sipariş ikinci kez gelirse stok tekrar düşmez.
 - **Çok mağazalı (multi-tenant):** Herkes `/signup` ile kendi mağazasını açar. Her mağazanın ürün, sipariş, stok, API anahtarı, ayar ve reklam verisi ayrıdır.
