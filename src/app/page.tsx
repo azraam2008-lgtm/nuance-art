@@ -146,7 +146,8 @@ export default function DashboardPage() {
 function leftText(deadline: string): { text: string; cls: string } {
   const ms = new Date(deadline).getTime() - Date.now();
   const hours = Math.floor(Math.abs(ms) / 3_600_000);
-  const span = hours >= 24 ? `${Math.floor(hours / 24)} gün ${hours % 24} sa` : `${Math.max(1, hours)} sa`;
+  const mins = Math.floor((Math.abs(ms) % 3_600_000) / 60_000);
+  const span = hours >= 24 ? `${Math.floor(hours / 24)} gün ${hours % 24} sa ${mins} dk` : hours > 0 ? `${hours} sa ${mins} dk` : `${Math.max(1, mins)} dk`;
   if (ms < 0) return { text: `${span} gecikti`, cls: 'bg-rose-100 text-rose-700' };
   return { text: `${span} kaldı`, cls: ms < 24 * 3_600_000 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-50 text-emerald-700' };
 }

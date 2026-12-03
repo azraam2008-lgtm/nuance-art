@@ -38,7 +38,8 @@ function remaining(o: Order): { text: string; cls: string } | null {
   const days = Math.floor(abs / 86_400_000);
   const hours = Math.floor((abs % 86_400_000) / 3_600_000);
   const mins = Math.max(1, Math.floor((abs % 3_600_000) / 60_000));
-  const span = days > 0 ? `${days} gün ${hours} saat` : hours > 0 ? `${hours} saat` : `${mins} dk`;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const span = days > 0 ? `${days} gün ${pad(hours)} saat ${pad(mins)} dk` : hours > 0 ? `${hours} saat ${pad(mins)} dk` : `${mins} dk`;
   if (ms < 0) return { text: `${span} gecikti`, cls: 'bg-rose-100 text-rose-700' };
   if (ms < 24 * 3_600_000) return { text: `${span} kaldı`, cls: 'bg-amber-100 text-amber-800' };
   return { text: `${span} kaldı`, cls: 'bg-emerald-50 text-emerald-700' };
