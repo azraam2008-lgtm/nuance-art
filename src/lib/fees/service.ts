@@ -2,6 +2,7 @@ import 'server-only';
 import { db, must } from '@/lib/supabase/server';
 import { baseOf, isClosedStatus, isMarketplace, MARKETPLACES } from '@/lib/marketplaces/meta';
 import { computeGroup, DEFAULT_SETTINGS } from './engine';
+import { marketplaceDeadlineOf } from './deadline';
 import { DEFAULT_RATE_TABLES, DEFAULT_RULES, defaultRule } from './defaults';
 import type { CarrierRates, CostPackage, CostResult, CostSettings, FeeRule } from './types';
 
@@ -89,17 +90,18 @@ export async function refreshFx(): Promise<Record<string, number> | null> {
 }
 
 // ---------------- Sipariş maliyeti ----------------
-interface OrderRow {
+export interface OrderRow {
   id: string; external_order_id: string; order_group: string; marketplace_name: string; status: string; order_date: string;
   shipped_at: string | null; carrier: string | null; desi: number | null; marketplace_same_day: boolean | null; marketplace_fast: boolean | null;
   actual_commission_net: number | null; actual_shipping_net: number | null; buyer_shipping_gross: number; seller_discount_gross: number;
   micro_export: boolean; kiosk: boolean;
+  dl1?: string | null; dl2?: string | null; dl3?: string | null; dl4?: string | null; dl5?: string | null;
   items: Array<{ product_id: string | null; sku: string; product_title: string; quantity: number; unit_price: number; vat_rate: number | null; unit_cost_net: number | null; cost_vat_rate: number | null; commission_rate: number | null }>;
 }
 interface ProductLite { id: string; sku: string; vat_rate: number; cost_price: number; cost_vat_rate: number | null; desi: number; packaging_cost: number; category: string }
 interface ListingLite { product_id: string; marketplace_name: string; commission_rate: number | null; handling_days: number; same_day_tag: boolean; fast_tag: boolean; carrier: string | null; manual_shipping_cost: number | null }
 
-const ORDER_SELECT = 'id, external_order_id, order_group, marketplace_name, status, order_date, shipped_at, carrier, desi, marketplace_same_day, marketplace_fast, actual_commission_net, actual_shipping_net, buyer_shipping_gross, seller_discount_gross, micro_export, kiosk, items:order_items(product_id, sku, product_title, quantity, unit_price, vat_rate, unit_cost_net, cost_vat_rate, commission_rate)';
+const ORDER_SELECT = 'id, external_order_id, order_group, marketplace_name, status, order_date, shipped_at, carrier, desi, marketplace_same_day, marketplace_fast, actual_commission_net, actual_shipping_net, buyer_shipping_gross, seller_discount_gross, micro_export, kiosk, dl1:raw->>agreedDeliveryDate, dl2:raw->>shipmentDeadline, dl3:raw->>cargoDeadline, dl4:raw->>dueDate, dl5:raw->>lastShipmentDate, items:order_items(product_id, sku, product_title, quantity, unit_price, vat_rate, unit_cost_net, cost_vat_rate, commission_rate)';
 
 /** Verilen siparişleri (ve aynı sipariş grubundaki kardeş paketleri) hesaplayıp kaydeder */
 export async function computeOrderCosts(orderIds: string[]): Promise<number> {
@@ -163,6 +165,7 @@ async function computeAndStore(orders: OrderRow[]): Promise<number> {
         handlingDays: listing?.handling_days ?? 1,
         marketplaceSameDay: o.marketplace_same_day,
         marketplaceFast: o.marketplace_fast,
+        marketplaceDeadline: marketplaceDeadlineOf(o),
         actualCommissionNet: o.actual_commission_net,
         actualShippingNet: o.actual_shipping_net,
         manualShippingNet: listing?.manual_shipping_cost ?? null,

@@ -138,6 +138,8 @@ export interface CostPackage {
   /** Pazaryeri API'si siparişin "Bugün Kargoda" / "Hızlı Teslimat" olduğunu bildiriyorsa */
   marketplaceSameDay?: boolean | null;
   marketplaceFast?: boolean | null;
+  /** Pazaryerinin bildirdiği kargoya teslim son tarihi (ör. Trendyol agreedDeliveryDate); varsa tahmin yerine bu kullanılır */
+  marketplaceDeadline?: string | null;
   /** Pazaryerinin bildirdiği gerçek komisyon (KDV hariç) */
   actualCommissionNet?: number | null;
   /** Pazaryerinin bildirdiği gerçek kargo bedeli (KDV hariç) */

@@ -64,7 +64,8 @@ export function speedOf(pkg: CostPackage, cutoffHour = 14): SpeedInfo {
     sameDayMet: sameDayEligible ? (shipped === null ? null : shipped <= new Date(sameDeadline).getTime()) : false,
     fastEligible,
     fastMet: fastEligible ? (shipped === null ? null : shipped <= new Date(fastDeadline).getTime()) : false,
-    deadline: sameDayEligible ? sameDeadline : fastEligible ? fastDeadline : deadlineAfter(pkg.orderedAt, handling),
+    // Pazaryeri kendi son tarihini bildirdiyse o geçerli; yoksa iş günü kuralıyla tahmin (o günün 23:59'u)
+    deadline: pkg.marketplaceDeadline || (sameDayEligible ? sameDeadline : fastEligible ? fastDeadline : deadlineAfter(pkg.orderedAt, handling)),
   };
 }
 

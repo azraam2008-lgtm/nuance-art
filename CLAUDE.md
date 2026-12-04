@@ -83,6 +83,7 @@ Hedef: Trendyol, Hepsiburada, N11 (ve diğer bağlı pazaryerleri) üzerinden sa
   - Şifreler scrypt (N=65536) ile saklanır; eski N=16384 şifreler girişte otomatik yenilenir. Kural: en az 10 karakter, harf + rakam.
   - `na_session` çerezi HMAC ile imzalıdır ve `uid`, `sid` (mağaza), `sv` (oturum sürümü) taşır. Şifre değişince `app_users.session_version` artar ve eski oturumlar kapanır.
   - Kaba kuvvet koruması `auth_attempts` tablosundadır (`src/lib/auth/limits.ts`).
+- **Kargoya teslim son tarihi (2026-12-03):** `order_costs.deadline` önce pazaryerinin bildirdiği tarihten (`src/lib/fees/deadline.ts` → `marketplaceDeadlineOf`: `raw->>agreedDeliveryDate` (Trendyol, TR saatli ms), `shipmentDeadline`, `cargoDeadline`, `dueDate`, `lastShipmentDate`; sipariş öncesi/30 günden sonrası reddedilir), yoksa iş günü tahmini (o günün 23:59'u — aynı gün gelenler aynı süreyi gösterir). Test `tests/deadline.test.ts`. Ekranda dakikasıyla ("2 gün 02 saat 10 dk"). Alan adı gerçek siparişle doğrulanmalı.
 - **Sipariş saatleri:** `parseMarketDate` (`http.ts`): Trendyol milisaniyesi Türkiye saati (UTC gibi) → 3 saat geri; saat dilimsiz metin → +03:00. Siparişler her çekişte tarihini günceller.
 - **Pazaryeri adaptörleri:** `src/lib/marketplaces/adapters/*`, ortak `MarketplaceAdapter` arayüzü (`types.ts`), fabrika `registry.ts`.
   - Bağlı olmayan pazaryerinin adaptörü `null` döner: yayın ve stok gönderimi yapılmaz.
