@@ -3,7 +3,7 @@ import { RoleProvider, STAFF_HIDDEN, type Role } from '@/components/role';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { LineChart, MessageCircleQuestion, BarChart3, Boxes, ChevronDown, Lightbulb, Receipt, Calculator, LayoutDashboard, LogOut, Megaphone, Menu, Package, Plus, PlusCircle, Settings, ShoppingCart, TrendingUp, UserCog, X, Zap, Store, type LucideIcon } from 'lucide-react';
+import { CalendarDays, LineChart, MessageCircleQuestion, BarChart3, Boxes, ChevronDown, Lightbulb, Receipt, Calculator, LayoutDashboard, LogOut, Megaphone, Menu, Package, Plus, PlusCircle, Settings, ShoppingCart, TrendingUp, UserCog, X, Zap, Store, type LucideIcon } from 'lucide-react';
 import StoreSwitcher from './StoreSwitcher';
 import { accentVars } from '@/lib/theme';
 import { BASE_MARKETPLACES, MARKETPLACE_META, type MarketplaceName } from '@/lib/marketplaces/meta';
@@ -27,6 +27,7 @@ const GROUPS: NavGroup[] = [
     { href: '/reports', label: 'Rapor Özeti', icon: LineChart, hint: 'Ciro, satış adedi, en çok satanlar' },
     { href: '/profit', label: 'Kârlılık', icon: TrendingUp, hint: 'Ciro, kâr, pazaryeri karşılaştırması' },
     { href: '/insights', label: 'Öneriler', icon: Lightbulb, hint: 'Stok, satış ve iade analizleri' },
+    { href: '/calendar', label: 'Satış Takvimi', icon: CalendarDays, hint: 'Özel günler, kargo son günleri, notlarınız' },
     { href: '/expenses', label: 'Giderler', icon: Receipt, hint: 'Kira, maaş gibi işletme giderleri' },
     { href: '/ads', label: 'Reklam', icon: Megaphone, hint: 'Reklam harcamaları' },
     { href: '/tools', label: 'Fiyat & İşlem Araçları', icon: Calculator, hint: 'Fiyat hesaplayıcı, komisyon kuralları, işlem merkezi' },

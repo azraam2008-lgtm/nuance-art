@@ -80,7 +80,7 @@ export function hourlyCumulative(orders: ReportOrder[], day: string): number[] {
 }
 
 /** En çok satan ürünler (adet) */
-export function topProducts(orders: ReportOrder[], limit = 5): Array<{ productId: string | null; title: string; units: number; revenue: number }> {
+export function topProducts(orders: ReportOrder[], limit = 5, by: 'units' | 'revenue' = 'units'): Array<{ productId: string | null; title: string; units: number; revenue: number }> {
   const m = new Map<string, { productId: string | null; title: string; units: number; revenue: number }>();
   for (const o of orders) {
     if (CLOSED.has(o.status)) continue;
@@ -93,7 +93,7 @@ export function topProducts(orders: ReportOrder[], limit = 5): Array<{ productId
       m.set(key, x);
     }
   }
-  return [...m.values()].sort((a, b) => b.units - a.units || b.revenue - a.revenue).slice(0, limit).map((x) => ({ ...x, revenue: r2(x.revenue) }));
+  return [...m.values()].sort((a, b) => (by === 'revenue' ? b.revenue - a.revenue || b.units - a.units : b.units - a.units || b.revenue - a.revenue)).slice(0, limit).map((x) => ({ ...x, revenue: r2(x.revenue) }));
 }
 
 export type LiveMetric = 'netRevenue' | 'netOrders' | 'netUnits' | 'customers';

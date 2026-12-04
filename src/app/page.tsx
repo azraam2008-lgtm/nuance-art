@@ -5,6 +5,7 @@ import { AlarmClock, AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, Ey
 import { MARKETPLACE_META, type OrderStatus } from '@/lib/marketplaces/meta';
 import { useUnnamedTwins } from '@/components/useMarketplaces';
 import { useLiveData } from '@/components/live';
+import SuggestionsCard from '@/components/SuggestionsCard';
 import { Card, ErrorBox, MarketplaceBadge, PageLoader, ProductImage, StatusBadge, cx, fmtDate, tl, tl2 } from '@/components/ui';
 
 type Period = { revenue: number; orders: number; change: number | null };
@@ -139,6 +140,8 @@ export default function DashboardPage() {
           </ul>
         </Card>
       </div>
+
+      <SuggestionsCard />
     </div>
   );
 }
