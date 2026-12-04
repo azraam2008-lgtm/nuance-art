@@ -56,3 +56,10 @@ assert.equal(hourlyCumulativeMetric(named, '2026-11-28', 'netUnits')[23], 6);
 assert.deepEqual([12, 13, 14].map((i) => hourlyCumulativeMetric(named, '2026-11-28', 'customers')[i]), [1, 1, 2], 'aynı müşteri bir kez sayılır');
 assert.equal(uniqueCustomers(named), 2);
 console.log('reports.test.ts: tüm kontroller geçti');
+
+// Ürün Performansım: ciro bazlı / adet bazlı sıralama
+const byUnits = topProducts(named, 5);
+const byRevenue = topProducts(named, 5, 'revenue');
+assert.equal(byUnits[0].productId, 'b', 'adet: b (4 adet)');
+assert.equal(byRevenue[0].productId, 'a', 'ciro: a (300 ₺)');
+console.log('ciro/adet sıralaması geçti');

@@ -24,6 +24,20 @@ async function loadOrders(from: string, to: string, marketplaces: string[]): Pro
   return out;
 }
 
+/** Trendyol "Ticari Seviye" satırı gibi: son 6 ayın (bugün dahil 183 gün) net cirosu ve net siparişi (iptal/iade hariç) */
+async function loadSixMonths(today: string, marketplaces: string[]) {
+  const from = shift(today, -182);
+  let revenue = 0, orders = 0;
+  for (let off = 0; off < 50_000; off += 1000) {
+    let q = db().from('v_daily_revenue').select('day, revenue, order_count').gte('day', from).lte('day', today).order('day').range(off, off + 999);
+    if (marketplaces.length) q = q.in('marketplace_name', marketplaces);
+    const page = must(await q) as Array<{ revenue: number; order_count: number }>;
+    for (const r of page) { revenue += Number(r.revenue) || 0; orders += Number(r.order_count) || 0; }
+    if (page.length < 1000) break;
+  }
+  return { from, to: today, revenue: Math.round(revenue * 100) / 100, orders, updatedAt: new Date().toISOString() };
+}
+
 async function withImages<T extends { productId: string | null }>(list: T[]) {
   const ids = list.map((x) => x.productId).filter(Boolean) as string[];
   const rows = ids.length ? must(await db().from('products').select('id, image_url, images, total_stock').in('id', ids)) as Array<{ id: string; image_url: string | null; images: string[] | null; total_stock: number }> : [];
@@ -48,10 +62,11 @@ export const GET = handle(async (req: Request) => {
   const prevFrom = shift(prevTo, -(len - 1));
   const yesterday = shift(today, -1);
 
-  const [range, prev, recent] = await Promise.all([
+  const [range, prev, recent, sixMonths] = await Promise.all([
     loadOrders(from, to, marketplaces),
     loadOrders(prevFrom, prevTo, marketplaces),
     loadOrders(yesterday, today, marketplaces),
+    loadSixMonths(today, marketplaces),
   ]);
 
   const cur = totals(range);
@@ -65,6 +80,7 @@ export const GET = handle(async (req: Request) => {
 
   return {
     range: { from, to, prevFrom, prevTo, days: len },
+    sixMonths,
     live: {
       today: tT, yesterday: yT,
       changes: { netRevenue: change(tT.netRevenue, yT.netRevenue), netOrders: change(tT.netOrders, yT.netOrders), netUnits: change(tT.netUnits, yT.netUnits), customers: change(uniqueCustomers(todayOrders), uniqueCustomers(yOrders)) },
@@ -74,6 +90,7 @@ export const GET = handle(async (req: Request) => {
       hourlyToday: hourlyCumulative(todayOrders, today),
       hourlyYesterday: hourlyCumulative(yOrders, yesterday),
       topToday: await withImages(topProducts(todayOrders, 5)),
+      topTodayRevenue: await withImages(topProducts(todayOrders, 5, 'revenue')),
     },
     metrics: cur,
     previous: old,
