@@ -24,7 +24,7 @@ body {
 }
 
 /* Sakin, açık zemin */
-.app-bg { background: #F6F7F9; }
+.app-bg { background: linear-gradient(180deg, rgb(var(--accent-50)) 0, #F4F5F8 420px) no-repeat, #F4F5F8; }
 
 .fade-in {
   animation: fade-in 0.2s ease;
@@ -36,3 +36,14 @@ body {
 
 .scroll-thin::-webkit-scrollbar { width: 6px; height: 6px; }
 .scroll-thin::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+
+/* Tanıtım sayfası: kaydırınca belirme */
+.reveal { opacity: 0; transform: translateY(28px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.7,.2,1); }
+.reveal.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .reveal { opacity: 1; transform: none; transition: none; } }
+.marquee { animation: marquee 32s linear infinite; }
+@keyframes marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .marquee { animation: none; } }
+.float-slow { animation: float-slow 7s ease-in-out infinite; }
+@keyframes float-slow { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+@media (prefers-reduced-motion: reduce) { .float-slow { animation: none; } }

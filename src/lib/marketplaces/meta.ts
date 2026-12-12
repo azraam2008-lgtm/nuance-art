@@ -146,9 +146,17 @@ export function mixHex(a: string, b: string, t: number): string {
   return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('');
 }
 
-export const MARKETPLACE_META: Record<MarketplaceName, MarketplaceMeta> = withSecondAccounts(BASE_META, (_b, m) => ({
-  // İkinci mağaza ana pazaryerinin daha koyu tonu: grafiklerde ve rozetlerde ayırt edilir
-  ...m, label: `${m.label} 2`, from: `${m.label} 2'den`, at: `${m.label} 2'de`, chart: mixHex(m.chart, '#1E2230', 0.38),
+/**
+ * İkinci mağazanın rengi: ana pazaryerinin tonu değil, belirgin şekilde farklı bir renk
+ * (ör. Trendyol turuncu ↔ Trendyol 2 mürdüm). Rozette ayrıca kesik çerçeve var.
+ */
+export const SECOND_CHART: Record<BaseMarketplace, string> = {
+  trendyol: '#B8457A', hepsiburada: '#2F8A5B', n11: '#C98A1E', ciceksepeti: '#3D5A99',
+  pazarama: '#9B4FB0', idefix: '#2E7D9A', koctas: '#5E7A2E', etsy: '#4A5568',
+};
+
+export const MARKETPLACE_META: Record<MarketplaceName, MarketplaceMeta> = withSecondAccounts(BASE_META, (b, m) => ({
+  ...m, label: `${m.label} 2`, from: `${m.label} 2'den`, at: `${m.label} 2'de`, chart: SECOND_CHART[b as BaseMarketplace],
 }));
 
 export const ORDER_PREFIX: Record<MarketplaceName, string> = withSecondAccounts<string>({
