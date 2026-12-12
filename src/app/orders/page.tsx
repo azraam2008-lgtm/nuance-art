@@ -15,6 +15,7 @@ type Item = { sku: string; product_title: string; quantity: number; unit_price: 
 interface Order {
   id: string; external_order_id: string; marketplace_name: string; customer_name: string; total_amount: number; status: OrderStatus; order_date: string;
   shipped_at: string | null; tracking_number?: string | null; invoice_number?: string | null; return_reason?: string | null; carrier?: string | null;
+  deadline_source?: 'marketplace' | 'estimate';
   order_number?: string; package_no?: string | null; delivery_no?: string | null; label_printed_at?: string | null;
   items: Item[];
   cost: Cost | Cost[] | null;
@@ -29,20 +30,22 @@ const waitingShip = (o: Order) => !o.shipped_at && !isClosedStatus(o.status) && 
 const isLate = (o: Order) => waitingShip(o) && !!costOf(o)?.deadline && new Date(costOf(o)!.deadline!).getTime() < Date.now();
 
 /** Kargoya vermek için kalan süre: "2 gün 5 saat", "3 saat gecikti" */
-function remaining(o: Order): { text: string; cls: string } | null {
+function remaining(o: Order): { text: string; cls: string; at: string } | null {
   if (!waitingShip(o)) return null;
   const d = costOf(o)?.deadline;
   if (!d) return null;
   const ms = new Date(d).getTime() - Date.now();
+  // Son teslim anı (Türkiye saati) ve kaynağı: pazaryerinin bildirdiği mi, tahmin mi
+  const at = `Son teslim: ${new Date(d).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace('/', '.')}${o.deadline_source === 'estimate' ? ' · tahmini' : ''}`;
   const abs = Math.abs(ms);
   const days = Math.floor(abs / 86_400_000);
   const hours = Math.floor((abs % 86_400_000) / 3_600_000);
   const mins = Math.max(1, Math.floor((abs % 3_600_000) / 60_000));
   const pad = (n: number) => String(n).padStart(2, '0');
   const span = days > 0 ? `${days} gün ${pad(hours)} saat ${pad(mins)} dk` : hours > 0 ? `${hours} saat ${pad(mins)} dk` : `${mins} dk`;
-  if (ms < 0) return { text: `${span} gecikti`, cls: 'bg-rose-100 text-rose-700' };
-  if (ms < 24 * 3_600_000) return { text: `${span} kaldı`, cls: 'bg-amber-100 text-amber-800' };
-  return { text: `${span} kaldı`, cls: 'bg-emerald-50 text-emerald-700' };
+  if (ms < 0) return { text: `${span} gecikti`, cls: 'bg-rose-100 text-rose-700', at };
+  if (ms < 24 * 3_600_000) return { text: `${span} kaldı`, cls: 'bg-amber-100 text-amber-800', at };
+  return { text: `${span} kaldı`, cls: 'bg-emerald-50 text-emerald-700', at };
 }
 const variantText = (v?: Record<string, string> | null) => (v ? Object.entries(v).filter(([, x]) => x).map(([k, x]) => `${k}: ${x}`).join(' · ') : '');
 
@@ -416,8 +419,9 @@ function OrdersInner() {
                     {!isClosedStatus(o.status) && <input type="checkbox" className="w-4 h-4 accent-indigo-600" checked={selected.has(o.id)} onChange={() => toggle(o.id)} />}
                     <MarketplaceBadge name={o.marketplace_name} />
                     <span className="font-mono text-xs text-slate-600 truncate">#{no(o)}</span>
-                    {rem && <span className={cx('ml-auto text-[11px] font-medium rounded-full px-2 py-0.5 whitespace-nowrap', rem.cls)}>{rem.text}</span>}
+                    {rem && <span title={rem.at} className={cx('ml-auto text-[11px] font-medium rounded-full px-2 py-0.5 whitespace-nowrap', rem.cls)}>{rem.text}</span>}
                   </div>
+                  {rem && <div className="text-[10px] text-slate-400 text-right -mt-1.5">{rem.at}</div>}
                   <OrderMeta o={o} />
                   <div className="text-sm font-medium">{o.customer_name}</div>
                   <ItemList items={o.items} />
@@ -467,6 +471,7 @@ function OrdersInner() {
                           <div className="flex items-center gap-1.5 mb-1"><MarketplaceBadge name={o.marketplace_name} size="xs" /><span className="font-mono text-xs font-semibold text-slate-800">#{no(o)}</span></div>
                           <OrderMeta o={o} />
                           {rem && <div className={cx('inline-block mt-1.5 text-[11px] font-medium rounded-full px-2 py-0.5', rem.cls)}>⏱ {rem.text}</div>}
+                          {rem && <div className="text-[10px] text-slate-400 mt-0.5">{rem.at}</div>}
                         </td>
                         <td className="px-2 py-3 text-xs text-slate-700 w-24 max-w-[7rem] break-words">{o.customer_name}</td>
                         <td className="px-3 py-3 min-w-[300px] max-w-[440px]">

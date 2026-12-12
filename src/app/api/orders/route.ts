@@ -1,6 +1,7 @@
 import { handle } from '@/lib/api';
 import { db, must } from '@/lib/supabase/server';
 import { withProductImages } from '@/lib/orders/images';
+import { DEADLINE_SELECT, marketplaceDeadlineOf } from '@/lib/fees/deadline';
 import { isMarketplace, isOrderStatus, OPEN_STATUSES, ORDER_TABS, type OrderStatus } from '@/lib/marketplaces/meta';
 
 export const dynamic = 'force-dynamic';
@@ -85,9 +86,9 @@ export const GET = handle(async (req: Request) => {
   const build = async ({ inv, sortCol, lbl }: { inv: boolean; sortCol: string; lbl: boolean }) => {
     let query = db()
       .from('orders')
-      .select(`id, external_order_id, marketplace_name, customer_name, total_amount, status, order_date, shipped_at, carrier, tracking_number, invoice_number, return_reason, ${lbl ? 'label_printed_at, ' : ''}t1:raw->>cargoTrackingNumber, t2:raw->>trackingNumber, t3:raw->>cargoCode, t4:raw->>trackingInfoCode, c1:raw->>cargoProviderName,
+      .select(String(`id, external_order_id, marketplace_name, customer_name, total_amount, status, order_date, shipped_at, carrier, tracking_number, invoice_number, return_reason, ${lbl ? 'label_printed_at, ' : ''}t1:raw->>cargoTrackingNumber, t2:raw->>trackingNumber, t3:raw->>cargoCode, t4:raw->>trackingInfoCode, c1:raw->>cargoProviderName, ${DEADLINE_SELECT},
         items:order_items(id, sku, product_title, quantity, unit_price, product:products(id, image_url, barcode, variant_attrs)),
-        cost:order_costs${deadline ? '!inner' : ''}(net_profit, status, margin_on_revenue, same_day_eligible, same_day_met, fast_eligible, fast_met, deadline)${inv ? ', invoice:invoices(status, invoice_number, last_error)' : ''}`, { count: 'exact' })
+        cost:order_costs${deadline ? '!inner' : ''}(net_profit, status, margin_on_revenue, same_day_eligible, same_day_met, fast_eligible, fast_met, deadline)${inv ? ', invoice:invoices(status, invoice_number, last_error)' : ''}`), { count: 'exact' })
       .order(sortCol, { ascending: SORTS[sort].asc, nullsFirst: false })
       .range(page * pageSize, page * pageSize + pageSize - 1);
     if (sortCol !== 'order_date') query = query.order('order_date', { ascending: false });
@@ -135,10 +136,12 @@ export const GET = handle(async (req: Request) => {
   if (error) throw new Error(error.message);
 
   // Pazaryerinin ham verisi tarayıcıya gönderilmez (yavaşlatır); yalnızca kargo takip no ve firma alanları seçilir
-  type Row = Record<string, unknown> & { external_order_id: string; tracking_number: string | null; carrier: string | null; t1?: string | null; t2?: string | null; t3?: string | null; t4?: string | null; c1?: string | null };
-  const orders = ((data ?? []) as unknown as Row[]).map(({ t1, t2, t3, t4, c1, ...o }) => {
+  type Row = Record<string, unknown> & { external_order_id: string; tracking_number: string | null; carrier: string | null; t1?: string | null; t2?: string | null; t3?: string | null; t4?: string | null; c1?: string | null; dl0?: string | null; dl1?: string | null; dl2?: string | null; dl3?: string | null; dl4?: string | null; dl5?: string | null };
+  const orders = ((data ?? []) as unknown as Row[]).map(({ t1, t2, t3, t4, c1, dl0, dl1, dl2, dl3, dl4, dl5, ...o }) => {
+    // Son tarihin kaynağı: pazaryeri mi bildirdi, yoksa tahmin mi (ekranda gösterilir, kontrol edilebilsin)
+    const deadline_source = marketplaceDeadlineOf({ marketplace_name: String(o.marketplace_name), order_date: String(o.order_date), dl0, dl1, dl2, dl3, dl4, dl5 } as Parameters<typeof marketplaceDeadlineOf>[0]) ? 'marketplace' : 'estimate';
     const [orderNumber, packageNo] = o.external_order_id.split('/');
-    return { ...o, order_number: orderNumber, package_no: packageNo ?? null, delivery_no: t1 || t2 || t3 || t4 || o.tracking_number || null, carrier: o.carrier || c1 || null };
+    return { ...o, deadline_source, order_number: orderNumber, package_no: packageNo ?? null, delivery_no: t1 || t2 || t3 || t4 || o.tracking_number || null, carrier: o.carrier || c1 || null };
   });
   await withProductImages(orders as unknown as Array<{ id: string }>);
   return { orders, total: count ?? 0, page, pageSize, lateCount: await lateP, strip: await stripP, tabCounts: await countsP, marketplaceCounts: await mpCountsP, labelTracking: opt.lbl };
