@@ -2,7 +2,7 @@ import 'server-only';
 import { db, must } from '@/lib/supabase/server';
 import { baseOf, isClosedStatus, isMarketplace, MARKETPLACES } from '@/lib/marketplaces/meta';
 import { computeGroup, DEFAULT_SETTINGS } from './engine';
-import { marketplaceDeadlineOf } from './deadline';
+import { DEADLINE_SELECT, marketplaceDeadlineOf, type DeadlineFields } from './deadline';
 import { DEFAULT_RATE_TABLES, DEFAULT_RULES, defaultRule } from './defaults';
 import type { CarrierRates, CostPackage, CostResult, CostSettings, FeeRule } from './types';
 
@@ -101,7 +101,7 @@ export interface OrderRow {
 interface ProductLite { id: string; sku: string; vat_rate: number; cost_price: number; cost_vat_rate: number | null; desi: number; packaging_cost: number; category: string }
 interface ListingLite { product_id: string; marketplace_name: string; commission_rate: number | null; handling_days: number; same_day_tag: boolean; fast_tag: boolean; carrier: string | null; manual_shipping_cost: number | null }
 
-const ORDER_SELECT = 'id, external_order_id, order_group, marketplace_name, status, order_date, shipped_at, carrier, desi, marketplace_same_day, marketplace_fast, actual_commission_net, actual_shipping_net, buyer_shipping_gross, seller_discount_gross, micro_export, kiosk, dl1:raw->>agreedDeliveryDate, dl2:raw->>shipmentDeadline, dl3:raw->>cargoDeadline, dl4:raw->>dueDate, dl5:raw->>lastShipmentDate, items:order_items(product_id, sku, product_title, quantity, unit_price, vat_rate, unit_cost_net, cost_vat_rate, commission_rate)';
+const ORDER_SELECT = 'id, external_order_id, order_group, marketplace_name, status, order_date, shipped_at, carrier, desi, marketplace_same_day, marketplace_fast, actual_commission_net, actual_shipping_net, buyer_shipping_gross, seller_discount_gross, micro_export, kiosk, dl0:raw->>extendedAgreedDeliveryDate, dl1:raw->>agreedDeliveryDate, dl2:raw->>shipmentDeadline, dl3:raw->>cargoDeadline, dl4:raw->>dueDate, dl5:raw->>lastShipmentDate, items:order_items(product_id, sku, product_title, quantity, unit_price, vat_rate, unit_cost_net, cost_vat_rate, commission_rate)';
 
 /** Verilen siparişleri (ve aynı sipariş grubundaki kardeş paketleri) hesaplayıp kaydeder */
 export async function computeOrderCosts(orderIds: string[]): Promise<number> {
@@ -267,3 +267,28 @@ export async function recomputeAll(filter?: { marketplace?: string; since?: stri
 }
 
 export const ALL_MARKETPLACES = MARKETPLACES;
+
+/**
+ * Açık (kargoya verilmemiş) siparişlerin kargoya son teslim tarihini pazaryerinin bildirdiği tarihle eşitler.
+ * Sipariş çekme yalnızca son değişenleri getirdiği için eski kayıtlarda tahmini tarih kalabiliyordu;
+ * her eşitlemede çalışır, yalnızca farklı olanları yazar (stok ve kâr değişmez).
+ */
+export async function refreshOpenDeadlines(): Promise<number> {
+  let fixed = 0;
+  for (let off = 0; off < 5000; off += 500) {
+    const page = must(await db().from('orders')
+      .select(`id, marketplace_name, order_date, ${DEADLINE_SELECT}, cost:order_costs!inner(deadline)`)
+      .in('status', ['new', 'approved', 'preparing', 'invoiced']).is('shipped_at', null)
+      .order('id').range(off, off + 499)) as unknown as Array<DeadlineFields & { id: string; cost: { deadline: string | null } | Array<{ deadline: string | null }> }>;
+    for (const o of page) {
+      const want = marketplaceDeadlineOf(o);
+      const have = (Array.isArray(o.cost) ? o.cost[0] : o.cost)?.deadline ?? null;
+      if (want && (!have || Math.abs(Date.parse(want) - Date.parse(have)) > 60_000)) {
+        must(await db().from('order_costs').update({ deadline: want }).eq('order_id', o.id).select('order_id'));
+        fixed++;
+      }
+    }
+    if (page.length < 500) break;
+  }
+  return fixed;
+}

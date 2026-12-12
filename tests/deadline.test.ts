@@ -16,4 +16,13 @@ assert.equal(marketplaceDeadlineOf({ marketplace_name: 'n11', order_date: order,
 const pkg = { id: 'x', items: [], desi: 1, orderedAt: order, handlingDays: 2 };
 assert.equal(speedOf({ ...pkg, marketplaceDeadline: '2026-11-30T20:59:00.000Z' }).deadline, '2026-11-30T20:59:00.000Z', 'pazaryeri tarihi kullanılır');
 assert.notEqual(speedOf(pkg).deadline, '2026-11-30T20:59:00.000Z', 'yoksa tahmin');
+// Trendyol örneklerindeki biçim: gerçek UTC, Türkiye günü sonu (20:59:59Z = 23:59:59 TR) → olduğu gibi kalır
+const realUtc = Date.UTC(2026, 10, 30, 20, 59, 59);
+assert.equal(marketplaceDeadlineOf({ marketplace_name: 'trendyol', order_date: order, dl1: String(realUtc) }), '2026-11-30T20:59:59.000Z', '3 saat erken gösterilmez');
+// Gün içi saat (ör. 14:00 TR = 11:00Z) olduğu gibi kalır
+const midday = Date.UTC(2026, 10, 29, 11, 0, 0);
+assert.equal(marketplaceDeadlineOf({ marketplace_name: 'trendyol', order_date: order, dl1: String(midday) }), '2026-11-29T11:00:00.000Z');
+// Süre uzatıldıysa uzatılmış tarih kullanılır
+assert.equal(marketplaceDeadlineOf({ marketplace_name: 'trendyol', order_date: order, dl0: String(Date.UTC(2026, 11, 1, 20, 59, 59)), dl1: String(realUtc) }), '2026-12-01T20:59:59.000Z', 'uzatılmış son tarih');
+assert.equal(marketplaceDeadlineOf({ marketplace_name: 'trendyol', order_date: order, dl0: '0', dl1: String(realUtc) }), '2026-11-30T20:59:59.000Z', '0 = uzatma yok');
 console.log('deadline.test.ts: tüm kontroller geçti');

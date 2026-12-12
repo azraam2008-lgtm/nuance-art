@@ -5,7 +5,7 @@ import { createAdapter } from '@/lib/marketplaces/registry';
 import { MARKETPLACES, MARKETPLACE_META, baseOf, isSecondAccount, OPEN_STATUSES, ORDER_PREFIX, ORDER_STATUS_META, isClosedStatus, isMarketplace, type MarketplaceName, type OrderStatus } from '@/lib/marketplaces/meta';
 import type { AdapterResult, MarketplaceAdapter, NormalizedOrder, ProductPayload, StockUpdate } from '@/lib/marketplaces/types';
 import { errorMessage } from '@/lib/marketplaces/http';
-import { computeOrderCosts, loadSettings } from '@/lib/fees/service';
+import { computeOrderCosts, loadSettings, refreshOpenDeadlines } from '@/lib/fees/service';
 import { jobKey, noteResults } from './job-log';
 import { isDemoStore } from '@/lib/demo';
 
@@ -426,6 +426,8 @@ export async function pollOrders(only?: MarketplaceName[]) {
       await log('error', 'order', mp, `${MARKETPLACE_META[mp].label} sipariş çekme hatası: ${errorMessage(e)}`);
     }
   }
+  // Eski kayıtlarda kalmış tahmini son tarihleri pazaryerinin tarihiyle düzelt
+  try { await refreshOpenDeadlines(); } catch (e) { await log('error', 'system', null, `Kargo son tarihi güncellenemedi: ${errorMessage(e)}`); }
   return summary;
 }
 
