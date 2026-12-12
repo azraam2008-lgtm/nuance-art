@@ -7,7 +7,8 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 /** Öneriler: stok tükenme tahmini, satış trendi, kârsız ürünler, iade analizi, pazaryeri karşılaştırması (son 30/60/90 gün) */
-export const GET = handle(async () => {
+export const GET = handle(async (req: Request) => {
+  const brief = new URL(req.url).searchParams.get('brief') === '1';
   const now = Date.now();
   const products = must(await db().from('products').select('id, sku, title, total_stock, low_stock_threshold, safety_stock, variant_attrs')) as ProductIn[];
 
@@ -59,5 +60,32 @@ export const GET = handle(async () => {
   if (trend.stale.length) actions.push({ level: 'info', text: `${trend.stale.length} ürün 60 gündür hiç satmadı. İndirim, reklam veya fotoğraf yenileme deneyin.`, href: '#trend' });
   if (trend.totalPrevious && trend.totalChange < -0.2) actions.push({ level: 'medium', text: `Satışlar önceki 30 güne göre %${Math.round(-trend.totalChange * 100)} düştü.`, href: '#trend' });
 
+  if (brief) return await briefOf(products, forecast, trend, economics);
   return { actions, forecast, trend, economics, comparison, generatedAt: new Date().toISOString() };
 });
+
+/**
+ * Ana sayfadaki "Size Özel Öneriler" kartı için kısa özet (Trendyol düzeni: Fiyat · Büyüme · Stok).
+ * Her sütunda en fazla 3 ürün, fotoğraflı.
+ */
+type Tip = { id: string | null; title: string; note: string; tone: 'rose' | 'amber' | 'sky' };
+async function briefOf(products: ProductIn[], forecast: ReturnType<typeof stockForecast>, trend: ReturnType<typeof salesTrend>, eco: ReturnType<typeof productEconomics>) {
+  const pct = (x: number) => `%${Math.round(Math.abs(x) * 100)}`;
+  const price: Tip[] = [
+    ...eco.losing.map((r) => ({ id: r.id, title: r.title, note: `90 günde ${Math.round(r.netProfit).toLocaleString('tr-TR')} ₺ zarar`, tone: 'rose' as const })),
+    ...eco.thin.map((r) => ({ id: r.id, title: r.title, note: `Kâr marjı ${pct(r.margin)} — fiyatı gözden geçirin`, tone: 'amber' as const })),
+  ];
+  const growth: Tip[] = [
+    ...trend.falling.map((r) => ({ id: r.id, title: r.title, note: `Satış ${pct(r.change)} düştü (${r.previous} → ${r.current})`, tone: 'amber' as const })),
+    ...trend.stale.map((r) => ({ id: r.id, title: r.title, note: `60 gündür satış yok · stok ${r.stock}`, tone: 'sky' as const })),
+  ];
+  const stock: Tip[] = forecast.map((f) => ({ id: f.id, title: f.title, note: `${f.daysLeft} günlük stok kaldı${f.suggest ? ` · ${f.suggest} adet hazırlayın` : ''}`, tone: (f.daysLeft ?? 99) <= 7 ? 'rose' as const : 'amber' as const }));
+  const img = new Map<string, string | null>();
+  const ids = [...new Set([...price.slice(0, 3), ...growth.slice(0, 3), ...stock.slice(0, 3)].map((t) => t.id).filter(Boolean) as string[])];
+  if (ids.length) {
+    const rows = must(await db().from('products').select('id, image_url, images').in('id', ids)) as Array<{ id: string; image_url: string | null; images: string[] | null }>;
+      for (const r of rows) img.set(r.id, r.image_url ?? r.images?.[0] ?? null);
+  }
+  const pack = (list: Tip[]) => ({ count: list.length, items: list.slice(0, 3).map((t) => ({ ...t, imageUrl: t.id ? img.get(t.id) ?? null : null })) });
+  return { price: pack(price), growth: pack(growth), stock: pack(stock), products: products.length };
+}

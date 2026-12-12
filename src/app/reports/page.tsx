@@ -15,7 +15,8 @@ type Totals = { netRevenue: number; netUnits: number; netOrders: number; avgOrde
 type Top = { productId: string | null; title: string; units: number; revenue: number; imageUrl: string | null; stock: number | null };
 interface Report {
   range: { from: string; to: string; prevFrom: string; prevTo: string; days: number };
-  live: { today: Totals; yesterday: Totals; changes: Record<string, number | null>; hourlyToday: number[]; hourlyYesterday: number[]; topToday: Top[];
+  sixMonths?: { from: string; to: string; revenue: number; orders: number; updatedAt: string };
+  live: { today: Totals; yesterday: Totals; changes: Record<string, number | null>; hourlyToday: number[]; hourlyYesterday: number[]; topToday: Top[]; topTodayRevenue?: Top[];
     customers?: { today: number; yesterday: number }; hourly?: Record<string, { today: number[]; yesterday: number[] }> };
   metrics: Totals; previous: Totals; changes: Record<string, number | null>;
   series: Array<{ day: string } & Totals>;
@@ -107,18 +108,10 @@ export default function ReportsPage() {
       {tab === 'distribution' ? <DistributionTab stores={stores} /> : tab === 'products' ? <ProductsTab stores={stores} /> : tab === 'operations' ? <OperationsTab stores={stores} /> :
       loading ? <PageLoader /> : error || !data ? <ErrorBox error={error ?? ''} onRetry={reload} /> : (
         <>
+          {data.sixMonths && <SixMonthStrip s={data.sixMonths} />}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
             <LivePerformance live={data.live} />
-            <Card className="p-4 sm:p-5">
-              <h2 className="font-semibold text-slate-900 mb-3">Ürün Performansım <span className="text-xs font-normal text-slate-400">bugün</span></h2>
-              {!data.live.topToday.length ? (
-                <div className="py-10 text-center text-sm text-slate-500"><ShoppingBag className="w-10 h-10 mx-auto text-slate-300 mb-2" />Bugün içinde gerçekleşen satışınız bulunmuyor.</div>
-              ) : (
-                <ul className="space-y-3">
-                  {data.live.topToday.map((t, i) => <TopRow key={`${t.productId}-${i}`} t={t} rank={i + 1} />)}
-                </ul>
-              )}
-            </Card>
+            <TodayProducts live={data.live} />
           </div>
 
           {/* Temel Metriklerim */}
@@ -298,4 +291,40 @@ function TopRow({ t, rank }: { t: Top; rank: number }) {
     </>
   );
   return <li>{t.productId ? <Link href={`/products/${t.productId}`} className="flex items-center gap-3 hover:bg-slate-50 rounded-lg -mx-1 px-1 py-0.5">{body}</Link> : <div className="flex items-center gap-3">{body}</div>}</li>;
+}
+
+/** Trendyol "Ticari Seviye" satırı gibi: 6 aylık net ciro ve net sipariş (seçili mağazalara göre) */
+function SixMonthStrip({ s }: { s: NonNullable<Report['sixMonths']> }) {
+  const at = new Date(s.updatedAt).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return (
+    <Card className="px-4 sm:px-5 py-3 flex flex-wrap items-center gap-x-6 gap-y-2">
+      <div className="text-sm"><span className="text-slate-500">6 Aylık Net Ciro:</span> <b className="tabular-nums">{tl(s.revenue)}</b></div>
+      <div className="text-sm"><span className="text-slate-500">6 Aylık Net Sipariş:</span> <b className="tabular-nums">{s.orders.toLocaleString('tr-TR')} Adet</b></div>
+      <div className="text-[11px] text-slate-400 sm:ml-auto">{dm(s.from)}.{s.from.slice(0, 4)} – bugün · iptal/iade hariç · Son güncelleme: {at}</div>
+    </Card>
+  );
+}
+
+/** Ürün Performansım (bugün): Trendyol gibi "Net Ciro Bazlı" ve "Net Satış Adedi Bazlı" çok satanlar */
+function TodayProducts({ live }: { live: Report['live'] }) {
+  const [by, setBy] = useState<'revenue' | 'units'>('revenue');
+  const list = by === 'revenue' ? live.topTodayRevenue ?? live.topToday : live.topToday;
+  return (
+    <Card className="p-4 sm:p-5">
+      <h2 className="font-semibold text-slate-900">Ürün Performansım <span className="text-xs font-normal text-slate-400">bugün</span></h2>
+      <div className="flex border-b border-slate-200 mt-2 mb-3 text-sm">
+        {([['revenue', 'Net Ciro Bazlı'], ['units', 'Net Satış Adedi Bazlı']] as const).map(([k, l]) => (
+          <button key={k} onClick={() => setBy(k)} className={cx('px-2.5 py-2 -mb-px border-b-2 whitespace-nowrap', by === k ? 'border-orange-500 text-orange-600 font-semibold' : 'border-transparent text-slate-600')}>{l}</button>
+        ))}
+      </div>
+      {!list.length ? (
+        <div className="py-10 text-center text-sm text-slate-500"><ShoppingBag className="w-10 h-10 mx-auto text-slate-300 mb-2" />Bugün içinde gerçekleşen satışınız bulunmuyor.</div>
+      ) : (
+        <ul className="space-y-3">
+          {list.map((t, i) => <TopRow key={`${t.productId}-${i}`} t={t} rank={i + 1} />)}
+        </ul>
+      )}
+      <p className="text-[11px] text-slate-400 mt-3">&quot;En çok sepete eklenen&quot; ve &quot;en çok görüntülenen&quot; pazaryeri API&apos;sinde yok.</p>
+    </Card>
+  );
 }
