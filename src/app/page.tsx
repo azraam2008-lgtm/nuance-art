@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
-import { AlarmClock, AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, Eye, EyeOff, MessageCircleQuestion, Boxes, ClipboardList, FileText, Inbox, PackagePlus, RotateCcw, Timer, Truck } from 'lucide-react';
+import { ShoppingBag, Users, Package, Trophy, AlarmClock, AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, Eye, EyeOff, MessageCircleQuestion, Boxes, ClipboardList, FileText, Inbox, PackagePlus, RotateCcw, Timer, Truck } from 'lucide-react';
 import { MARKETPLACE_META, type OrderStatus } from '@/lib/marketplaces/meta';
 import { useUnnamedTwins } from '@/components/useMarketplaces';
 import { useLiveData } from '@/components/live';
@@ -54,21 +54,28 @@ export default function DashboardPage() {
         </Card>
       )}
 
+      <Greeting />
       {data.sales && <SalesPerformance s={data.sales} />}
 
-      {/* Aksiyonlar */}
+      {/* Aksiyonlar: konuya göre gruplu (Siparişler · Kargo · Müşteri) */}
       <section>
-        <SectionTitle title="Aksiyonlar" hint="Bugün ilgilenmeniz gerekenler" />
-        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3">
-          <Action href="/orders?tab=new" icon={<Inbox className="w-5 h-5" />} label="Yeni Siparişler" value={c.new ?? 0} tone="indigo" />
-          <Action href="/orders?tab=processing" icon={<ClipboardList className="w-5 h-5" />} label="İşleme Alınanlar" value={processing} tone="sky" />
-          <Action href="/orders?deadline=today" icon={<Timer className="w-5 h-5" />} label="Bugün Kargolanmalı" value={a.dueToday} tone="amber" />
-          <Action href="/orders?deadline=late" icon={<AlarmClock className="w-5 h-5" />} label="Kargo Süresi Geçen" value={a.late} tone="rose" />
-          {a.invoiceMissing !== null
-            ? <Action href="/orders?invoice=missing" icon={<FileText className="w-5 h-5" />} label="Kesilmesi Gereken Fatura" value={a.invoiceMissing} tone="violet" />
-            : <Action href="/orders?tab=shipped" icon={<Truck className="w-5 h-5" />} label="Kargodaki Siparişler" value={c.shipped ?? 0} tone="violet" />}
-          <Action href="/orders?tab=closed" icon={<RotateCcw className="w-5 h-5" />} label="İadeler (30 gün)" value={a.returns30} tone="fuchsia" />
-          <Action href="/questions" icon={<MessageCircleQuestion className="w-5 h-5" />} label="Ürün Soruları" value={qs.data?.waiting ?? 0} tone="sky" />
+        <SectionTitle title="Aksiyonlar" hint="Bugün ilgilenmeniz gerekenler, konuya göre" />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
+          <ActionGroup title="Siparişler" icon={<ShoppingBag className="w-4 h-4" />} tone="indigo">
+            <Action href="/orders?tab=new" icon={<Inbox className="w-5 h-5" />} label="Yeni Siparişler" value={c.new ?? 0} tone="indigo" />
+            <Action href="/orders?tab=processing" icon={<ClipboardList className="w-5 h-5" />} label="İşleme Alınanlar" value={processing} tone="sky" />
+          </ActionGroup>
+          <ActionGroup title="Kargo" icon={<Truck className="w-4 h-4" />} tone="amber">
+            <Action href="/orders?deadline=today" icon={<Timer className="w-5 h-5" />} label="Bugün Kargolanmalı" value={a.dueToday} tone="amber" />
+            <Action href="/orders?deadline=late" icon={<AlarmClock className="w-5 h-5" />} label="Kargo Süresi Geçen" value={a.late} tone="rose" />
+            {a.invoiceMissing !== null
+              ? <Action href="/orders?invoice=missing" icon={<FileText className="w-5 h-5" />} label="Kesilmesi Gereken Fatura" value={a.invoiceMissing} tone="violet" />
+              : <Action href="/orders?tab=shipped" icon={<Truck className="w-5 h-5" />} label="Kargodaki Siparişler" value={c.shipped ?? 0} tone="violet" />}
+          </ActionGroup>
+          <ActionGroup title="Müşteri" icon={<Users className="w-4 h-4" />} tone="fuchsia">
+            <Action href="/questions" icon={<MessageCircleQuestion className="w-5 h-5" />} label="Ürün Soruları" value={qs.data?.waiting ?? 0} tone="sky" />
+            <Action href="/orders?tab=closed" icon={<RotateCcw className="w-5 h-5" />} label="İadeler (30 gün)" value={a.returns30} tone="fuchsia" />
+          </ActionGroup>
         </div>
       </section>
 
@@ -82,8 +89,8 @@ export default function DashboardPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5">
         {/* Son siparişler */}
-        <Card className="lg:col-span-2 overflow-hidden">
-          <CardHead title="Son Siparişler" href="/orders" link="Tüm siparişler" />
+        <Card className="lg:col-span-2 overflow-hidden shadow-sm">
+          <CardHead title="Son Siparişler" href="/orders" link="Tüm siparişler" icon={<Package className="w-4 h-4" />} tone="indigo" />
           {!data.recent.length && <p className="px-5 py-10 text-sm text-slate-500 text-center">Henüz sipariş yok.</p>}
           <ul className="divide-y divide-slate-100">
             {data.recent.map((o) => {
@@ -117,15 +124,15 @@ export default function DashboardPage() {
         </Card>
 
         {/* En çok satanlar (son 30 gün) */}
-        <Card className="overflow-hidden">
-          <CardHead title="En Çok Satanlar" href="/reports" link="Raporlar" />
+        <Card className="overflow-hidden shadow-sm">
+          <CardHead title="En Çok Satanlar" href="/reports" link="Raporlar" icon={<Trophy className="w-4 h-4" />} tone="amber" />
           <div className="px-4 sm:px-5 pt-2 text-[11px] text-slate-400">Son 30 gün · iptal ve iadeler hariç</div>
           {!data.top.length && <p className="px-5 py-10 text-sm text-slate-500 text-center">Son 30 günde satış yok.</p>}
           <ul className="divide-y divide-slate-100">
             {data.top.map((p, i) => (
               <li key={p.id}>
                 <Link href={`/products/${p.id}`} className="flex items-center gap-3 px-4 sm:px-5 py-2.5 hover:bg-slate-50">
-                  <span className="w-4 text-xs font-bold text-slate-400 text-center shrink-0">{i + 1}</span>
+                  <span className={cx('w-6 h-6 rounded-full text-xs font-bold grid place-items-center shrink-0', i === 0 ? 'bg-amber-400 text-white' : i === 1 ? 'bg-slate-300 text-white' : i === 2 ? 'bg-orange-300 text-white' : 'text-slate-400')}>{i + 1}</span>
                   <Thumb src={p.image_url} small />
                   <div className="flex-1 min-w-0">
                     <div className="text-sm line-clamp-2">{p.title}</div>
@@ -156,24 +163,38 @@ function leftText(deadline: string): { text: string; cls: string } {
 }
 
 const TONES = {
-  indigo: 'bg-indigo-50 text-indigo-600',
-  sky: 'bg-sky-50 text-sky-600',
-  amber: 'bg-amber-50 text-amber-600',
-  rose: 'bg-rose-50 text-rose-600',
-  violet: 'bg-violet-50 text-violet-600',
-  fuchsia: 'bg-fuchsia-50 text-fuchsia-600',
+  indigo: { icon: 'bg-indigo-600 text-white', tile: 'bg-indigo-50/70 border-indigo-100 hover:border-indigo-300', num: 'text-indigo-700', head: 'from-indigo-50 text-indigo-800', dot: 'bg-indigo-500' },
+  sky: { icon: 'bg-sky-500 text-white', tile: 'bg-sky-50/70 border-sky-100 hover:border-sky-300', num: 'text-sky-700', head: 'from-sky-50 text-sky-800', dot: 'bg-sky-500' },
+  amber: { icon: 'bg-amber-500 text-white', tile: 'bg-amber-50/70 border-amber-100 hover:border-amber-300', num: 'text-amber-700', head: 'from-amber-50 text-amber-800', dot: 'bg-amber-500' },
+  rose: { icon: 'bg-rose-500 text-white', tile: 'bg-rose-50/70 border-rose-100 hover:border-rose-300', num: 'text-rose-700', head: 'from-rose-50 text-rose-800', dot: 'bg-rose-500' },
+  violet: { icon: 'bg-violet-500 text-white', tile: 'bg-violet-50/70 border-violet-100 hover:border-violet-300', num: 'text-violet-700', head: 'from-violet-50 text-violet-800', dot: 'bg-violet-500' },
+  fuchsia: { icon: 'bg-fuchsia-500 text-white', tile: 'bg-fuchsia-50/70 border-fuchsia-100 hover:border-fuchsia-300', num: 'text-fuchsia-700', head: 'from-fuchsia-50 text-fuchsia-800', dot: 'bg-fuchsia-500' },
+  emerald: { icon: 'bg-emerald-500 text-white', tile: 'bg-emerald-50/70 border-emerald-100 hover:border-emerald-300', num: 'text-emerald-700', head: 'from-emerald-50 text-emerald-800', dot: 'bg-emerald-500' },
 };
+
+/** Aksiyon grubu: renkli başlık şeridi olan kart (aynı konudaki kutular bir arada) */
+function ActionGroup({ title, icon, tone, children }: { title: string; icon: ReactNode; tone: keyof typeof TONES; children: ReactNode }) {
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+      <div className={cx('flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r to-white text-sm font-semibold', TONES[tone].head)}>
+        <span className={cx('w-1.5 h-4 rounded-full', TONES[tone].dot)} />{icon}{title}
+      </div>
+      <div className="flex-1 grid grid-cols-2 auto-rows-fr gap-2 p-2.5 [&>*:last-child:nth-child(odd)]:col-span-2">{children}</div>
+    </div>
+  );
+}
 
 function Action({ href, icon, label, value, tone }: { href: string; icon: ReactNode; label: string; value: number; tone: keyof typeof TONES }) {
   const urgent = value > 0 && tone === 'rose';
+  const t = TONES[tone];
   return (
-    <Link href={href} className={cx('group bg-white rounded-xl border p-3 sm:p-4 flex flex-col gap-2 hover:shadow-md hover:-translate-y-0.5 transition-all', urgent ? 'border-rose-300' : 'border-slate-200')}>
-      <div className="flex items-center justify-between">
-        <span className={cx('w-9 h-9 rounded-lg flex items-center justify-center', TONES[tone])}>{icon}</span>
-        <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-slate-500" />
-      </div>
-      <div className={cx('text-2xl font-bold tabular-nums', urgent ? 'text-rose-600' : value ? 'text-slate-900' : 'text-slate-300')}>{value.toLocaleString('tr-TR')}</div>
-      <div className="text-xs sm:text-sm text-slate-600 leading-tight">{label}</div>
+    <Link href={href} className={cx('group rounded-xl border p-3 flex items-center gap-3 transition-all hover:shadow-md',
+      urgent ? 'bg-gradient-to-br from-rose-500 to-rose-600 border-rose-600 text-white shadow-rose-200 shadow-md' : value ? t.tile : 'bg-slate-50/60 border-slate-100 hover:border-slate-200')}>
+      <span className={cx('w-9 h-9 rounded-xl grid place-items-center shrink-0', urgent ? 'bg-white/20 text-white' : value ? t.icon : 'bg-slate-200/70 text-slate-400')}>{icon}</span>
+      <span className="min-w-0">
+        <span className={cx('block text-2xl font-bold tabular-nums leading-none', urgent ? 'text-white' : value ? t.num : 'text-slate-300')}>{value.toLocaleString('tr-TR')}</span>
+        <span className={cx('block text-xs leading-tight mt-1', urgent ? 'text-rose-50' : 'text-slate-600')}>{label}</span>
+      </span>
     </Link>
   );
 }
@@ -187,10 +208,10 @@ function SectionTitle({ title, hint, href, link }: { title: string; hint?: strin
   );
 }
 
-function CardHead({ title, href, link }: { title: string; href: string; link: string }) {
+function CardHead({ title, href, link, icon, tone = 'indigo' }: { title: string; href: string; link: string; icon?: ReactNode; tone?: keyof typeof TONES }) {
   return (
-    <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-      <h3 className="font-semibold">{title}</h3>
+    <div className={cx('px-4 sm:px-5 py-3 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r to-white', TONES[tone].head)}>
+      <h3 className="font-semibold inline-flex items-center gap-2">{icon && <span className={cx('w-7 h-7 rounded-lg grid place-items-center', TONES[tone].icon)}>{icon}</span>}<span className="text-slate-900">{title}</span></h3>
       <Link href={href} className="text-sm text-indigo-600">{link} →</Link>
     </div>
   );
@@ -212,32 +233,49 @@ function SalesPerformance({ s }: { s: { today: Period; week: Period; month: Peri
   const toggle = () => { const n = !hidden; setHidden(n); try { localStorage.setItem('kervan.hideSales', n ? '1' : '0'); } catch { /* yok */ } };
   const items: Array<[string, string, Period]> = [['Bugünkü Satış', 'düne göre', s.today], ['Son 7 Gün', 'önceki 7 güne göre', s.week], ['Son 30 Gün', 'önceki 30 güne göre', s.month]];
   return (
-    <Card className="p-4 sm:p-5">
-      <div className="flex items-center gap-2 mb-3">
-        <h2 className="font-semibold text-slate-900">Satış Performansım</h2>
-        <button onClick={toggle} className="p-1 rounded hover:bg-slate-100 text-slate-500" title={hidden ? 'Tutarları göster' : 'Tutarları gizle'} aria-label={hidden ? 'Tutarları göster' : 'Tutarları gizle'}>
+    <div className="relative overflow-hidden rounded-2xl p-4 sm:p-6 text-white shadow-lg bg-gradient-to-br from-indigo-600 via-indigo-700 to-indigo-900">
+      <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 w-72 h-72 rounded-full bg-white/10" />
+      <div aria-hidden className="pointer-events-none absolute right-40 -bottom-24 w-56 h-56 rounded-full bg-white/5" />
+      <div className="relative flex items-center gap-2 mb-4">
+        <h2 className="font-semibold">Satış Performansım</h2>
+        <button onClick={toggle} className="p-1 rounded hover:bg-white/15 text-white/80" title={hidden ? 'Tutarları göster' : 'Tutarları gizle'} aria-label={hidden ? 'Tutarları göster' : 'Tutarları gizle'}>
           {hidden ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
         </button>
-        <Link href="/profit" className="ml-auto text-sm text-indigo-600 whitespace-nowrap">Kârlılık →</Link>
+        <Link href="/profit" className="ml-auto text-sm text-white/90 hover:text-white whitespace-nowrap">Kârlılık →</Link>
       </div>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-6">
+      <div className="relative grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-4">
         {items.map(([label, vs, p]) => (
-          <div key={label} className="flex sm:block items-baseline justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm text-slate-500">
+          <div key={label} className="flex sm:block items-baseline justify-between gap-2 rounded-xl bg-white/10 backdrop-blur-sm ring-1 ring-white/15 px-4 py-3">
+            <div className="flex items-center gap-2 text-sm text-white/75">
               {label}
               {p.change !== null && !hidden && (
-                <span className={cx('inline-flex items-center text-xs font-semibold', p.change >= 0 ? 'text-emerald-600' : 'text-rose-600')} title={vs}>
+                <span className={cx('inline-flex items-center text-[11px] font-semibold rounded-full px-1.5 py-0.5', p.change >= 0 ? 'bg-emerald-400/25 text-emerald-50' : 'bg-rose-400/30 text-rose-50')} title={vs}>
                   {p.change >= 0 ? <ArrowUpRight className="w-3.5 h-3.5" /> : <ArrowDownRight className="w-3.5 h-3.5" />}%{Math.abs(p.change * 100).toLocaleString('tr-TR', { maximumFractionDigits: 1 })}
                 </span>
               )}
             </div>
             <div className="text-right sm:text-left">
               <div className="text-xl sm:text-2xl font-bold tabular-nums">{hidden ? '••••• ₺' : tl(p.revenue)}</div>
-              <div className="text-[11px] text-slate-400">{hidden ? '' : `${p.orders.toLocaleString('tr-TR')} sipariş`}</div>
+              <div className="text-[11px] text-white/60">{hidden ? '' : `${p.orders.toLocaleString('tr-TR')} sipariş`}</div>
             </div>
           </div>
         ))}
       </div>
-    </Card>
+    </div>
+  );
+}
+
+/** Üstte kısa selamlama ve tarih */
+function Greeting() {
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => setNow(new Date()), []);
+  if (!now) return null;
+  const h = Number(now.toLocaleString('en-GB', { timeZone: 'Europe/Istanbul', hour: '2-digit', hour12: false }));
+  const hi = h < 6 ? 'İyi geceler' : h < 12 ? 'Günaydın' : h < 18 ? 'İyi günler' : 'İyi akşamlar';
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-2 -mb-1">
+      <h1 className="text-xl sm:text-2xl font-semibold text-slate-900">{hi}</h1>
+      <span className="text-sm text-slate-500">{now.toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul', weekday: 'long', day: 'numeric', month: 'long' })}</span>
+    </div>
   );
 }

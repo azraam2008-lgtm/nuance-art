@@ -11,9 +11,9 @@ type Col = { count: number; items: Tip[] };
 interface Brief { price: Col; growth: Col; stock: Col; products: number }
 
 const COLS = [
-  { key: 'price', title: 'Fiyat', icon: Tag, empty: 'Zararına ya da çok düşük kârla satılan ürün yok.', href: '/insights#kar' },
-  { key: 'growth', title: 'Büyüme', icon: TrendingUp, empty: 'Satışı düşen veya hiç satmayan ürün yok.', href: '/insights#trend' },
-  { key: 'stock', title: 'Stok', icon: Boxes, empty: '3 hafta içinde bitecek ürün görünmüyor.', href: '/insights#stok' },
+  { key: 'price', title: 'Fiyat', tone: 'bg-rose-500', head: 'from-rose-50', icon: Tag, empty: 'Zararına ya da çok düşük kârla satılan ürün yok.', href: '/insights#kar' },
+  { key: 'growth', title: 'Büyüme', tone: 'bg-emerald-500', head: 'from-emerald-50', icon: TrendingUp, empty: 'Satışı düşen veya hiç satmayan ürün yok.', href: '/insights#trend' },
+  { key: 'stock', title: 'Stok', tone: 'bg-amber-500', head: 'from-amber-50', icon: Boxes, empty: '3 hafta içinde bitecek ürün görünmüyor.', href: '/insights#stok' },
 ] as const;
 const TONE = { rose: 'text-rose-600', amber: 'text-amber-700', sky: 'text-sky-700' };
 
@@ -35,7 +35,7 @@ export default function SuggestionsCard() {
   const total = data.price.count + data.growth.count + data.stock.count;
 
   return (
-    <Card className="overflow-hidden">
+    <Card className="overflow-hidden shadow-sm">
       <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3 border-b border-slate-100">
         <h2 className="font-semibold text-slate-900 inline-flex items-center gap-2"><Lightbulb className="w-4 h-4 text-amber-500" />Size Özel Önerilerimiz</h2>
         <Link href="/insights" className="text-sm text-indigo-600 whitespace-nowrap">Tümü{total ? ` (${total})` : ''} →</Link>
@@ -44,9 +44,9 @@ export default function SuggestionsCard() {
         {COLS.map((c) => {
           const col = data[c.key];
           return (
-            <div key={c.key} className="p-4 sm:p-5 flex flex-col">
+            <div key={c.key} className={cx('p-4 sm:p-5 flex flex-col bg-gradient-to-b to-white to-40%', c.head)}>
               <div className="flex items-center gap-2 mb-3">
-                <span className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 grid place-items-center"><c.icon className="w-4 h-4" /></span>
+                <span className={cx('w-7 h-7 rounded-lg text-white grid place-items-center', c.tone)}><c.icon className="w-4 h-4" /></span>
                 <span className="font-semibold text-slate-800">{c.title}</span>
                 {col.count > 0 && <span className="ml-auto text-xs rounded-full bg-slate-100 text-slate-600 px-2 py-0.5">{col.count} öneri</span>}
               </div>
