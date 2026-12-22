@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/rules/layout,_N_T_/rules/page,_N_T_/rules"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/e6c9fc926d6ae3dc4ffc70d7155762d6d6d7e838c1f6e3444dd0df40e3916e37/$/rules",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/rules/page"
+    },
+    "isFallback": false
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "functions": {
+    "/api/credentials/test": {
+      "maxDuration": 30
+    },
+    "/api/cron/sync": {
+      "maxDuration": 60
+    },
+    "/api/demo/seed": {
+      "maxDuration": 60
+    },
+    "/api/fees/recompute": {
+      "maxDuration": 300
+    },
+    "/api/insights": {
+      "maxDuration": 60
+    },
+    "/api/demo": {
+      "maxDuration": 60
+    },
+    "/api/jobs": {
+      "maxDuration": 60
+    },
+    "/api/orders/[id]": {
+      "maxDuration": 60
+    },
+    "/api/orders/bulk": {
+      "maxDuration": 60
+    },
+    "/api/products/[id]/listings": {
+      "maxDuration": 120
+    },
+    "/api/products/[id]/publish": {
+      "maxDuration": 60
+    },
+    "/api/products/[id]/stock": {
+      "maxDuration": 60
+    },
+    "/api/invoices": {
+      "maxDuration": 60
+    },
+    "/api/products/[id]/sync": {
+      "maxDuration": 60
+    },
+    "/api/products/[id]": {
+      "maxDuration": 120
+    },
+    "/api/products/bulk-import": {
+      "maxDuration": 60
+    },
+    "/api/products/import-all": {
+      "maxDuration": 60
+    },
+    "/api/products/import": {
+      "maxDuration": 60
+    },
+    "/api/products": {
+      "maxDuration": 60
+    },
+    "/api/products/bulk-price": {
+      "maxDuration": 60
+    },
+    "/api/simulate": {
+      "maxDuration": 60
+    },
+    "/api/stock/sync": {
+      "maxDuration": 300
+    },
+    "/api/stores": {
+      "maxDuration": 60
+    },
+    "/api/uploads": {
+      "maxDuration": 60
+    },
+    "/api/webhooks/[marketplace]": {
+      "maxDuration": 60
+    },
+    "/api/sync": {
+      "maxDuration": 120
+    }
+  }
+}

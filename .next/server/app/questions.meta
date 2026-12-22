@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/questions/layout,_N_T_/questions/page,_N_T_/questions"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/787b228ae5ccbcf8e7bf53e8f2535a007c22b7576ab1ecfda765b287050ede08/$/questions",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/questions/page"
+    },
+    "isFallback": false
+  }
+}

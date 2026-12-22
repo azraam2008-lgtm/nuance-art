@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/products/layout,_N_T_/products/new/layout,_N_T_/products/new/page,_N_T_/products/new"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/c939aa9688a190d2c6cc37f62a87fe62242a4ddb262ba59410ddbfdde5538c1c/$/products/new",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/products/new/page"
+    },
+    "isFallback": false
+  }
+}

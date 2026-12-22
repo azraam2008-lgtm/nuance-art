@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/profit/layout,_N_T_/profit/page,_N_T_/profit"
+  },
+  "routeCache": {
+    "key": "/route-cache/APP_PAGE/97ebe261eaf540e34a33844cbe2ccf704a2e2fb7e8ec8a7d3b682b24520873c6/$/profit",
+    "owner": {
+      "kind": "APP_PAGE",
+      "sourceRoute": "/profit/page"
+    },
+    "isFallback": false
+  }
+}
