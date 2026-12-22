@@ -8,9 +8,11 @@ import { BRAND } from '@/lib/brand';
  *   GMAIL_USER          → gönderen Gmail adresi
  *   GMAIL_APP_PASSWORD  → Google Hesabı > Güvenlik > Uygulama şifreleri'nden alınan 16 haneli şifre
  * (İsteğe bağlı: SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS ile başka bir sunucu da kullanılabilir.)
+ * SMTP'nin kapalı olduğu sunucularda (ör. Render ücretsiz): BREVO_API_KEY + MAIL_FROM (Brevo'da doğrulanmış
+ * gönderen adresi) verilirse e-posta Brevo'nun HTTPS API'si ile gider (ücretsiz planda günde 300 e-posta).
  */
 export function mailConfigured(): boolean {
-  return !!((process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) || (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS));
+  return !!process.env.BREVO_API_KEY || !!((process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) || (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS));
 }
 
 function transport() {
@@ -31,8 +33,23 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 export async function sendMail(to: string, subject: string, text: string, html?: string) {
   if (!mailConfigured()) throw new Error('E-posta gönderimi ayarlanmamış (GMAIL_USER ve GMAIL_APP_PASSWORD).');
+  if (process.env.BREVO_API_KEY) return sendViaBrevo(to, subject, text, html);
   const from = process.env.MAIL_FROM || `${BRAND.name} <${process.env.GMAIL_USER || process.env.SMTP_USER}>`;
   await transport().sendMail({ from, to, subject, text, html });
+}
+
+/** Brevo HTTPS API (SMTP portu kapalı sunucular için) */
+async function sendViaBrevo(to: string, subject: string, text: string, html?: string) {
+  const fromRaw = process.env.MAIL_FROM || process.env.GMAIL_USER || '';
+  const m = fromRaw.match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
+  const sender = m ? { name: m[1] || BRAND.name, email: m[2] } : { name: BRAND.name, email: fromRaw.trim() };
+  if (!sender.email) throw new Error('Brevo için gönderen adresi (MAIL_FROM) girilmemiş.');
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: { 'api-key': process.env.BREVO_API_KEY!, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({ sender, to: [{ email: to }], subject, textContent: text, ...(html && { htmlContent: html }) }),
+  });
+  if (!res.ok) throw new Error(`E-posta gönderilemedi (Brevo ${res.status}): ${(await res.text()).slice(0, 200)}`);
 }
 
 export async function sendResetMail(to: string, name: string, link: string) {

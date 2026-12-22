@@ -1,0 +1,35 @@
+# Render (ücretsiz plan) ayarı. Uygulama GitHub'da derlenir ve "render-deploy" dalına konur
+# (.github/workflows/render-build.yml); Render yalnızca hazır sunucuyu çalıştırır.
+services:
+  - type: web
+    name: kervan
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: render-deploy
+    buildCommand: echo "Derleme GitHub'da yapıldı"
+    startCommand: node server.js
+    healthCheckPath: /welcome
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: HOSTNAME
+        value: 0.0.0.0
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SESSION_SECRET
+        sync: false
+      - key: CREDENTIALS_ENCRYPTION_KEY
+        sync: false
+      - key: CRON_SECRET
+        sync: false
+      - key: WEBHOOK_SECRET
+        sync: false
+      - key: GMAIL_USER
+        sync: false
+      - key: GMAIL_APP_PASSWORD
+        sync: false

@@ -137,7 +137,7 @@ export function NotifySection() {
   return (
     <Card className="p-4 sm:p-6 space-y-3">
       <h2 className="font-semibold flex items-center gap-2"><Bell className="w-4 h-4" /> E-posta bildirimleri</h2>
-      {!n.mailConfigured && <p className="text-sm rounded-lg bg-amber-50 text-amber-800 px-3 py-2">E-posta gönderimi henüz ayarlanmadı. Site yöneticisi Vercel&apos;e Gmail bilgilerini (GMAIL_USER, GMAIL_APP_PASSWORD) eklediğinde bildirimler gelmeye başlar. Ayarları şimdiden kaydedebilirsiniz.</p>}
+      {!n.mailConfigured && <p className="text-sm rounded-lg bg-amber-50 text-amber-800 px-3 py-2">E-posta gönderimi henüz ayarlanmadı. Site yöneticisi sunucu ayarlarına e-posta bilgilerini eklediğinde bildirimler gelmeye başlar. Ayarları şimdiden kaydedebilirsiniz.</p>}
       {!n.enabled && <p className="text-sm text-slate-600">Bildirimler kapalı. Aşağıdan seçip <b>Kaydet</b>&apos;e basınca açılır. Aynı anda olan olaylar tek e-postada toplanır.</p>}
       <Field label="Bildirimlerin gideceği e-posta"><input className={inputClass} type="email" value={s.email} onChange={(e) => setN({ ...n, settings: { ...s, email: e.target.value } })} /></Field>
       <div className="grid sm:grid-cols-2 gap-2">
