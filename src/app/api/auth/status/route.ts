@@ -16,13 +16,13 @@ function explain(e: { message?: string; code?: string; hint?: string }, status: 
     return `Veritabanı güncel değil. Supabase → SQL Editor'de schema.sql dosyasının tamamını yapıştırıp Run'a basın. (${raw})`;
   }
   if (e.code === '42501') {
-    return `Veritabanı izinleri eksik. Supabase → SQL Editor'de schema.sql dosyasının en altındaki "10. Yetkiler" bölümünü çalıştırın. Hata sürerse Vercel'deki SUPABASE_SERVICE_ROLE_KEY değerinin sb_secret_ ile başlayan secret anahtar olduğundan emin olun. (${raw})`;
+    return `Veritabanı izinleri eksik. Supabase → SQL Editor'de schema.sql dosyasının en altındaki "10. Yetkiler" bölümünü çalıştırın. Hata sürerse sunucu ayarlarındaki SUPABASE_SERVICE_ROLE_KEY değerinin sb_secret_ ile başlayan secret anahtar olduğundan emin olun. (${raw})`;
   }
   if (status === 401 || status === 403 || msg.includes('api key') || msg.includes('jwt') || msg.includes('permission denied')) {
-    return `Supabase anahtarı hatalı. Vercel'deki SUPABASE_SERVICE_ROLE_KEY değerine Supabase → Project Settings → API Keys sayfasındaki "secret" (sb_secret_...) veya "service_role" anahtarını yapıştırıp yeniden yayınlayın. (${raw})`;
+    return `Supabase anahtarı hatalı. sunucu ayarlarındaki SUPABASE_SERVICE_ROLE_KEY değerine Supabase → Project Settings → API Keys sayfasındaki "secret" (sb_secret_...) veya "service_role" anahtarını yapıştırıp yeniden yayınlayın. (${raw})`;
   }
   if (msg.includes('fetch failed') || msg.includes('enotfound') || msg.includes('getaddrinfo')) {
-    return `Supabase adresine ulaşılamadı. Vercel'deki PUBLIC_SUPABASE_URL değeri https://xxxx.supabase.co biçiminde olmalı; Supabase projesi duraklatılmışsa Restore deyin. (${raw})`;
+    return `Supabase adresine ulaşılamadı. sunucu ayarlarındaki Supabase adresi (Vercel'de PUBLIC_SUPABASE_URL, Render'da SUPABASE_URL) https://xxxx.supabase.co biçiminde olmalı; Supabase projesi duraklatılmışsa Restore deyin. (${raw})`;
   }
   return `Veritabanına bağlanılamadı (${raw}). Vercel ortam değişkenlerini ve schema.sql kurulumunu kontrol edin.`;
 }

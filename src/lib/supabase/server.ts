@@ -4,6 +4,21 @@ import { currentStoreId } from '@/lib/tenant';
 
 let client: SupabaseClient | null = null;
 
+/** Ortam değişkenini çalışma anında okur (derleme anında gömülmez; Render'da derleme GitHub'da yapılır) */
+const runtimeEnv = (...names: string[]) => {
+  for (const n of names) { const v = process.env[n]; if (v && v.trim()) return v.trim().replace(/^["']|["']$/g, ''); }
+  return '';
+};
+/** https://xxx.supabase.co/rest/v1/ → https://xxx.supabase.co */
+function supabaseUrl(): string {
+  let v = process.env.NEXT_PUBLIC_SUPABASE_URL || runtimeEnv('NEXT_PUBLIC_SUPABASE_URL', 'PUBLIC_SUPABASE_URL', 'SUPABASE_URL');
+  if (!v) return '';
+  const dash = v.match(/supabase\.com\/dashboard\/project\/([a-z0-9]+)/i);
+  if (dash) return `https://${dash[1]}.supabase.co`;
+  if (!/^https?:\/\//i.test(v)) v = `https://${v}`;
+  try { return new URL(v).origin; } catch { return v; }
+}
+
 /**
  * Ham sunucu istemcisi (service_role — RLS'i aşar, asla tarayıcıya gönderilmez).
  * Mağaza filtresi UYGULAMAZ: yalnızca kullanıcı/mağaza tabloları (app_users, stores…) ve
@@ -11,7 +26,7 @@ let client: SupabaseClient | null = null;
  */
 export function rawDb(): SupabaseClient {
   if (client) return client;
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = supabaseUrl();
   const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || '').trim();
   if (!url || !key) {
     throw new Error('NEXT_PUBLIC_SUPABASE_URL ve SUPABASE_SERVICE_ROLE_KEY ortam değişkenleri tanımlı olmalı (.env.local).');

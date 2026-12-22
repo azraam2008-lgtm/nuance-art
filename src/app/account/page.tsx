@@ -117,7 +117,7 @@ export default function AccountPage() {
           <li>Son giriş: {fmtDate(data.user.last_login_at)}</li>
           <li>Şifreniz geri döndürülemez şekilde (scrypt) saklanır; pazaryeri API anahtarlarınız şifrelenir ve yalnızca sizin mağazanızda kullanılır.</li>
           <li>Art arda 5 hatalı giriş denemesinde hesabınız 15 dakika kilitlenir.</li>
-          {!data.mailConfigured && <li className="text-amber-700">"Şifremi unuttum" e-postası henüz ayarlanmadı (site yöneticisi Vercel'e Gmail bilgilerini eklemeli).</li>}
+          {!data.mailConfigured && <li className="text-amber-700">"Şifremi unuttum" e-postası henüz ayarlanmadı (site yöneticisi sunucu ayarlarına e-posta bilgilerini eklemeli).</li>}
         </ul>
         <Button variant="secondary" loading={busy === 'all'} onClick={logoutAll}><LogOut className="w-4 h-4" /> Tüm cihazlardan çıkış yap</Button>
       </Card>
