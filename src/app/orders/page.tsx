@@ -2,7 +2,7 @@
 import { useIsStaff } from '@/components/role';
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ArrowUpDown, Calculator, CheckSquare, ChevronDown, ChevronLeft, ChevronRight, FileText, Filter, Printer, XCircle, RotateCcw, Search, Truck, X } from 'lucide-react';
+import { ArrowUpDown, CalendarDays, Calculator, CheckSquare, ChevronDown, ChevronLeft, ChevronRight, FileText, Filter, Printer, XCircle, RotateCcw, Search, Truck, X } from 'lucide-react';
 import CostBreakdown, { ProfitBadge } from '@/components/CostBreakdown';
 import InvoiceModal from '@/components/InvoiceModal';
 import { useConnectedMarketplaces, useMarketplaceShortName, useMarketplaces } from '@/components/useMarketplaces';
@@ -91,6 +91,8 @@ function OrdersInner() {
   const [filters, setFilters] = useState<Filters>(init.filters);
   const [showFilters, setShowFilters] = useState(() => Object.values(init.filters).some(Boolean));
   const [sort, setSort] = useState('date_desc');
+  // Teslim edilenler her pazartesi sıfırlanır; "Tümünü göster" ile eskiler de listelenir
+  const [deliveredAll, setDeliveredAll] = useState(false);
   const [page, setPage] = useState(0);
   const [detail, setDetail] = useState<string | null>(null);
   const [invoiceFor, setInvoiceFor] = useState<string | null>(null);
@@ -124,8 +126,8 @@ function OrdersInner() {
   const applyFilters = () => { setFilters(draft); setPage(0); };
   const clearFilters = () => { const keep = { ...EMPTY, marketplace: filters.marketplace }; setDraft(keep); setFilters(keep); setPage(0); };
 
-  const params = new URLSearchParams({ page: String(page), pageSize: '50', tab, sort, ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)), ...(chipList.length > 1 && { mps: chipList.join(',') }) });
-  const { data, error, loading, reload } = useLiveData<{ orders: Order[]; total: number; pageSize: number; lateCount?: number; tabCounts?: Record<string, number>; marketplaceCounts?: Record<string, number>; strip?: { lateNew: number; lateProcessing: number; dueToday: number }; labelTracking?: boolean }>(`/api/orders?${params}`);
+  const params = new URLSearchParams({ page: String(page), pageSize: '50', tab, sort, ...(deliveredAll && { delivered: 'all' }), ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)), ...(chipList.length > 1 && { mps: chipList.join(',') }) });
+  const { data, error, loading, reload } = useLiveData<{ orders: Order[]; total: number; pageSize: number; lateCount?: number; tabCounts?: Record<string, number>; deliveredSince?: string | null; marketplaceCounts?: Record<string, number>; strip?: { lateNew: number; lateProcessing: number; dueToday: number }; labelTracking?: boolean }>(`/api/orders?${params}`);
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   const orders = data?.orders ?? [];
   const chosen = orders.filter((o) => selected.has(o.id));
@@ -325,6 +327,21 @@ function OrdersInner() {
           ))}
         </div>
       </div>
+
+      {/* Teslim edilenler: her pazartesi sıfırlanır */}
+      {tab === 'delivered' && (data?.deliveredSince || deliveredAll) && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+          <CalendarDays className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span className="flex-1 min-w-0">
+            {deliveredAll
+              ? 'Tüm teslim edilen siparişler gösteriliyor.'
+              : <>Bu hafta teslim edilenler gösteriliyor <span className="text-emerald-700">({new Date(data!.deliveredSince!).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', timeZone: 'Europe/Istanbul' })} pazartesiden beri)</span>. Liste her pazartesi sıfırlanır.</>}
+          </span>
+          <button onClick={() => { setDeliveredAll((x) => !x); setPage(0); }} className="text-xs font-semibold text-emerald-800 underline underline-offset-2 whitespace-nowrap">
+            {deliveredAll ? 'Yalnızca bu hafta' : 'Tümünü göster'}
+          </button>
+        </div>
+      )}
 
       {/* Filtre kutusu */}
       <Card className="p-3 sm:p-4">

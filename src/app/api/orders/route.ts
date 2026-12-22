@@ -1,6 +1,7 @@
 import { handle } from '@/lib/api';
 import { db, must } from '@/lib/supabase/server';
 import { withProductImages } from '@/lib/orders/images';
+import { weekStartIso } from '@/lib/orders/week';
 import { DEADLINE_SELECT, marketplaceDeadlineOf } from '@/lib/fees/deadline';
 import { isMarketplace, isOrderStatus, OPEN_STATUSES, ORDER_TABS, type OrderStatus } from '@/lib/marketplaces/meta';
 
@@ -62,10 +63,16 @@ export const GET = handle(async (req: Request) => {
 
   const now = new Date();
   const nowIso = now.toISOString();
+  // Teslim edilenler her pazartesi sıfırlanır: arama/tarih filtresi yoksa ve "tümü" istenmediyse yalnızca bu hafta
+  // teslim edilenler (teslim anı = siparişin son güncellendiği an; teslimden sonra sipariş genelde değişmez)
+  const searching = !!(q || customer || orderNo || tracking || barcode || product || from || to);
+  const weekStart = sp.get('delivered') !== 'all' ? weekStartIso(now) : null;
+  const since = searching ? null : weekStart;
+  const deliveredOnly = status === 'delivered' || (!isOrderStatus(status) && tab?.key === 'delivered');
   const endOfToday = new Date(`${new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' }).format(now)}T23:59:59+03:00`).toISOString();
   // Sayılar ana sorguyla aynı anda çalışır (sayfa daha hızlı açılır)
-  const countsP = tabCounts(marketplaces);
-  const mpCountsP = marketplaceCounts(countFor, tab?.statuses ?? []);
+  const countsP = tabCounts(marketplaces, weekStart);
+  const mpCountsP = marketplaceCounts(countFor, tab?.statuses ?? [], tab?.key === 'delivered' ? since : null);
   // Üst şerit: geciken (yeni / işleme alınan) ve bugün kargolanması gereken
   const waiting = (statuses: readonly string[]) => {
     let q = db().from('orders').select('id, order_costs!inner(deadline)', { count: 'exact', head: true }).in('status', [...statuses]).is('shipped_at', null);
@@ -79,7 +86,8 @@ export const GET = handle(async (req: Request) => {
   ]).then(([a, b, c]) => ({ lateNew: a.count ?? 0, lateProcessing: b.count ?? 0, dueToday: c.count ?? 0 }));
   const lateP = stripP.then((x) => x.lateNew + x.lateProcessing);
   const itemIds = product || barcode ? await orderIdsByItems({ product, barcode }) : null;
-  if (itemIds && !itemIds.length) return { orders: [], total: 0, page, pageSize, lateCount: await lateP, strip: await stripP, tabCounts: await countsP, marketplaceCounts: await mpCountsP };
+  const deliveredSince = deliveredOnly ? since : null;
+  if (itemIds && !itemIds.length) return { orders: [], total: 0, page, pageSize, deliveredSince, lateCount: await lateP, strip: await stripP, tabCounts: await countsP, marketplaceCounts: await mpCountsP };
 
   const needCost = !!deadline || sort.startsWith('deadline');
   // Fatura tablosu henüz kurulmadıysa (schema.sql 9h çalıştırılmadı) siparişler yine de listelenir
@@ -96,6 +104,7 @@ export const GET = handle(async (req: Request) => {
     if (marketplaces.length) query = query.in('marketplace_name', marketplaces);
     if (isOrderStatus(status)) query = query.eq('status', status);
     else if (tab && tab.statuses.length) query = query.in('status', [...tab.statuses]);
+    if (deliveredOnly && since) query = query.gte('updated_at', since);
     // Kalan süreye göre sıralarken yalnızca kargoya verilmeyi bekleyenler (teslim edilen/iade listeyi kalabalıklaştırmasın)
     if (sort.startsWith('deadline')) query = query.in('status', OPEN_STATUSES).is('shipped_at', null);
     if (deadline === 'late') query = query.in('status', OPEN_STATUSES).is('shipped_at', null).lt('cost.deadline', nowIso);
@@ -144,25 +153,27 @@ export const GET = handle(async (req: Request) => {
     return { ...o, deadline_source, order_number: orderNumber, package_no: packageNo ?? null, delivery_no: t1 || t2 || t3 || t4 || o.tracking_number || null, carrier: o.carrier || c1 || null };
   });
   await withProductImages(orders as unknown as Array<{ id: string }>);
-  return { orders, total: count ?? 0, page, pageSize, lateCount: await lateP, strip: await stripP, tabCounts: await countsP, marketplaceCounts: await mpCountsP, labelTracking: opt.lbl };
+  return { orders, total: count ?? 0, page, pageSize, deliveredSince, lateCount: await lateP, strip: await stripP, tabCounts: await countsP, marketplaceCounts: await mpCountsP, labelTracking: opt.lbl };
 });
 
 /** Sekmelerdeki sayılar (pazaryeri/mağaza filtresi uygulanır) */
-async function tabCounts(marketplaces: string[]): Promise<Record<string, number>> {
-  const one = async (statuses: readonly OrderStatus[]) => {
+async function tabCounts(marketplaces: string[], deliveredSince: string | null): Promise<Record<string, number>> {
+  const one = async (key: string, statuses: readonly OrderStatus[]) => {
     let q = db().from('orders').select('id', { count: 'exact', head: true });
     if (marketplaces.length) q = q.in('marketplace_name', marketplaces);
     if (statuses.length) q = q.in('status', [...statuses]);
+    if (key === 'delivered' && deliveredSince) q = q.gte('updated_at', deliveredSince);
     return (await q).count ?? 0;
   };
-  return Object.fromEntries(await Promise.all(ORDER_TABS.map(async (t) => [t.key, await one(t.statuses)] as const)));
+  return Object.fromEntries(await Promise.all(ORDER_TABS.map(async (t) => [t.key, await one(t.key, t.statuses)] as const)));
 }
 
 /** Her mağazanın seçili sekmedeki sipariş sayısı */
-async function marketplaceCounts(list: string[], statuses: readonly OrderStatus[]): Promise<Record<string, number>> {
+async function marketplaceCounts(list: string[], statuses: readonly OrderStatus[], since: string | null): Promise<Record<string, number>> {
   return Object.fromEntries(await Promise.all(list.map(async (m) => {
     let q = db().from('orders').select('id', { count: 'exact', head: true }).eq('marketplace_name', m);
     if (statuses.length) q = q.in('status', [...statuses]);
+    if (since) q = q.gte('updated_at', since);
     return [m, (await q).count ?? 0] as const;
   })));
 }
